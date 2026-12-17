@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>Қолтаңба</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f4b728'/%3E%3Cpath d='M8 20c4-10 7-10 7-4s3 5 9-3' fill='none' stroke='%2315181d' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <span class="name">Қолтаңба</span>
+      <nav aria-label="Language">
+        <button data-language="en" lang="en">English</button>
+        <button data-language="kk" lang="kk">Қазақша</button>
+        <button data-language="ru" lang="ru">Русский</button>
+      </nav>
+    </header>
+    <main>
+      <noscript><p class="error">This page needs JavaScript.</p></noscript>
+      <h1 data-t="headline"></h1>
+      <p class="intro" data-t="intro"></p>
+
+      <section>
+        <h2 data-t="check-title"></h2>
+        <p data-t="check-help" id="check-help"></p>
+        <label for="signed" data-t="check-label"></label>
+        <textarea id="signed" class="code" rows="9" spellcheck="false" autocomplete="off" aria-describedby="check-help"></textarea>
+        <div class="actions">
+          <button id="check" class="main" data-t="check"></button>
+          <button id="example" data-t="example"></button>
+          <button id="tamper" data-t="tamper" hidden></button>
+        </div>
+        <div id="result" aria-live="polite"></div>
+      </section>
+
+      <section>
+        <h2 data-t="try-title"></h2>
+        <p data-t="try-help"></p>
+        <div class="actions"><button id="new-wallet" class="main" data-t="new-wallet"></button></div>
+        <div id="wallet" hidden>
+          <h3 data-t="wallet-address"></h3>
+          <p id="wallet-address" class="code"></p>
+          <label for="message" data-t="message-label"></label>
+          <textarea id="message" rows="3"></textarea>
+          <div class="actions">
+            <button id="sign" class="main" data-t="sign"></button>
+            <button id="another" data-t="another-wallet"></button>
+          </div>
+        </div>
+        <p id="sign-error" class="error" role="alert" hidden data-t="sign-failed"></p>
+        <div id="signed-box" hidden>
+          <h3 data-t="signed-title"></h3>
+          <pre id="output" class="code" tabindex="0"></pre>
+          <div class="actions">
+            <button id="check-this" class="main" data-t="check-this"></button>
+            <button id="copy" data-t="copy"></button>
+          </div>
+        </div>
+        <p class="quiet" data-t="own-address"></p>
+      </section>
+
+      <section>
+        <h2 data-t="limits-title"></h2>
+        <ul>
+          <li data-t="limit-person"></li>
+          <li data-t="limit-address"></li>
+          <li data-t="limit-audit"></li>
+        </ul>
+      </section>
+    </main>
+    <footer><p data-t="local"></p></footer>
+  </body>
+</html>

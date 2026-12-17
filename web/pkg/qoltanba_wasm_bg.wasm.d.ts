@@ -1,0 +1,30 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_checked_free: (a: number, b: number) => void;
+export const __wbg_checker_free: (a: number, b: number) => void;
+export const __wbg_demosigner_free: (a: number, b: number) => void;
+export const __wbg_get_checked_address: (a: number) => [number, number];
+export const __wbg_get_checked_message: (a: number) => [number, number];
+export const __wbg_get_checked_network: (a: number) => [number, number];
+export const __wbg_get_checked_unproven: (a: number) => [number, number];
+export const __wbg_set_checked_address: (a: number, b: number, c: number) => void;
+export const __wbg_set_checked_message: (a: number, b: number, c: number) => void;
+export const __wbg_set_checked_network: (a: number, b: number, c: number) => void;
+export const __wbg_set_checked_unproven: (a: number, b: number, c: number) => void;
+export const checker_check: (a: number, b: number, c: number) => [number, number, number];
+export const checker_fingerprint: (a: number) => [number, number];
+export const checker_new: () => number;
+export const demo_address: (a: number, b: number, c: number) => [number, number, number, number];
+export const demo_phrase: () => [number, number];
+export const demo_site_address: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+export const demosigner_new: () => number;
+export const demosigner_sign: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+export const __wbindgen_exn_store: (a: number) => void;
+export const __externref_table_alloc: () => number;
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __externref_table_dealloc: (a: number) => void;
+export const __wbindgen_start: () => void;

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="same-origin" />
+    <title>Қолтаңба</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="page.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <span class="name">Қолтаңба</span>
+      <nav aria-label="Language">
+        <button data-language="en" lang="en">English</button>
+        <button data-language="kk" lang="kk">Қазақша</button>
+        <button data-language="ru" lang="ru">Русский</button>
+      </nav>
+    </header>
+    <main>
+      <noscript><p class="error">This page needs JavaScript.</p></noscript>
+      <h1 data-t="headline"></h1>
+      <p class="intro" data-t="intro"></p>
+
+      <div id="out" hidden>
+        <section>
+          <h2 data-t="text-title"></h2>
+          <p data-t="text-help"></p>
+          <pre id="text" class="code" tabindex="0"></pre>
+          <div class="actions"><button id="again" data-t="again"></button></div>
+        </section>
+        <section>
+          <h2 data-t="sign-title"></h2>
+          <p data-t="demo-help"></p>
+          <div class="actions"><button id="demo" class="main" data-t="demo-sign"></button></div>
+          <h3 data-t="cli-title"></h3>
+          <div class="actions"><a id="save" class="button" download="login.txt" data-t="save"></a></div>
+          <p data-t="cli-help"></p>
+          <pre id="command" class="code" tabindex="0"></pre>
+        </section>
+        <section>
+          <h2 data-t="send-title"></h2>
+          <label for="signed" data-t="signed"></label>
+          <textarea id="signed" class="code" rows="8" spellcheck="false" autocomplete="off"></textarea>
+          <div class="actions"><button id="login" class="main" data-t="login"></button></div>
+        </section>
+      </div>
+
+      <section id="in" hidden>
+        <h2 data-t="in-title"></h2>
+        <h3 data-t="account"></h3>
+        <p id="address" class="code"></p>
+        <p class="quiet" data-t="own-address"></p>
+        <p><span data-t="visits"></span>: <strong id="visits"></strong></p>
+        <div class="actions">
+          <button id="logout" class="main" data-t="logout"></button>
+          <button id="replay" data-t="replay" hidden></button>
+        </div>
+      </section>
+      <p id="error" class="error" role="alert"></p>
+    </main>
+    <footer><p><a href="/" data-t="back"></a></p></footer>
+  </body>
+</html>
