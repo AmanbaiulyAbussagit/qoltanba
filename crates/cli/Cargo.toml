@@ -1,0 +1,15 @@
+[package]
+name = "qoltanba-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "qoltanba"
+path = "src/main.rs"
+
+[dependencies]
+qoltanba = { path = "../core" }
+bip0039.workspace = true
+zcash_protocol.workspace = true

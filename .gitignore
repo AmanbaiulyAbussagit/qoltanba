@@ -1,0 +1,9 @@
+target/
+node_modules/
+# test wallets and signed files never go to the repository
+phrase*.txt
+*.phrase
+.env
+CLAUDE.md
+login*.txt
+signed*.txt

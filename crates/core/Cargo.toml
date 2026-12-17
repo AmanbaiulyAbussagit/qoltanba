@@ -1,0 +1,30 @@
+[package]
+name = "qoltanba"
+description = "Sign messages with a shielded Zcash address (Orchard / Ironwood receiver)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["multicore"]
+multicore = ["orchard/multicore", "halo2_proofs/multicore"]
+
+[dependencies]
+orchard.workspace = true
+halo2_gadgets.workspace = true
+halo2_proofs.workspace = true
+pasta_curves.workspace = true
+group.workspace = true
+ff.workspace = true
+blake2b_simd.workspace = true
+zcash_address.workspace = true
+zcash_protocol.workspace = true
+zip32.workspace = true
+bip0039.workspace = true
+rand.workspace = true
+base64.workspace = true
+
+[dev-dependencies]
+# preserve_order keeps vectors.json readable
+serde_json = { version = "1", features = ["preserve_order"] }

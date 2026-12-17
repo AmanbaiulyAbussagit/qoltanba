@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/cli", "crates/wasm"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+# Pinned on purpose: the circuit is built from gadgets that `orchard` exposes under an unstable feature.
+orchard = { version = "=0.16.0", default-features = false, features = ["circuit", "unstable-voting-circuits"] }
+halo2_gadgets = { version = "=0.6.0", default-features = false }
+halo2_proofs = { version = "=0.4.2", default-features = false, features = ["batch", "glv"] }
+pasta_curves = "0.6"
+group = "0.14"
+ff = "0.14"
+blake2b_simd = { version = "1", default-features = false }
+zcash_address = "0.15"
+zcash_protocol = "0.12"
+zip32 = "0.3"
+bip0039 = { version = "0.15", default-features = false, features = ["std", "rand"] }
+rand = { version = "0.10", features = ["std", "std_rng", "sys_rng", "thread_rng"] }
+base64 = "0.22"
+
+[profile.dev]
+opt-level = 2
+[profile.test]
+opt-level = 2
+[profile.release]
+lto = "thin"

@@ -1,0 +1,85 @@
+//! The same library in the browser. Nothing leaves the page: there are no network calls here.
+#![allow(clippy::new_without_default)] // the constructors are for JavaScript
+
+use qoltanba::{text::SignedMessage, Prover, SignedAddress, Verifier, Wallet};
+use wasm_bindgen::prelude::*;
+use zcash_protocol::consensus::NetworkType;
+
+fn error(e: qoltanba::Error) -> JsError {
+    JsError::new(&e.to_string())
+}
+
+/// What a valid signed message says.
+#[wasm_bindgen(getter_with_clone)]
+pub struct Checked {
+    pub address: String,
+    pub network: String,
+    pub message: String,
+    /// Receivers inside the address that the signature does not prove, separated by commas.
+    pub unproven: String,
+}
+
+#[wasm_bindgen]
+pub struct Checker(Verifier);
+
+#[wasm_bindgen]
+impl Checker {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Checker {
+        Checker(Verifier::new())
+    }
+
+    /// Throws with the reason if the signed text is not valid.
+    pub fn check(&self, signed_text: &str) -> Result<Checked, JsError> {
+        let signed = SignedMessage::decode(signed_text).map_err(error)?;
+        let address = SignedAddress::parse(&signed.address).map_err(error)?;
+        self.0.verify(&address, signed.message.as_bytes(), &signed.signature).map_err(error)?;
+        Ok(Checked {
+            network: address.network_name().to_owned(),
+            unproven: address.unproven.join(","),
+            address: address.text,
+            message: signed.message,
+        })
+    }
+
+    pub fn fingerprint(&self) -> String {
+        self.0.fingerprint()
+    }
+}
+
+/// Signing in the page is for the demo wallet only: a real recovery phrase must never be typed into a website.
+#[wasm_bindgen]
+pub struct DemoSigner(Prover);
+
+#[wasm_bindgen]
+impl DemoSigner {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> DemoSigner {
+        DemoSigner(Prover::new())
+    }
+
+    pub fn sign(&self, phrase: &str, address: &str, message: &str) -> Result<String, JsError> {
+        let address = SignedAddress::parse(address).map_err(error)?;
+        let wallet = Wallet::from_phrase(phrase, address.network, 0).map_err(error)?;
+        let message = SignedMessage::normalize(message);
+        SignedMessage::check(&message).map_err(error)?;
+        let signature = self.0.sign(&wallet, &address, message.as_bytes()).map_err(error)?;
+        Ok(SignedMessage { address: address.text, message, signature }.encode())
+    }
+}
+
+#[wasm_bindgen]
+pub fn demo_phrase() -> String {
+    bip0039::Mnemonic::<bip0039::English>::generate(bip0039::WordCount::Words24).phrase().to_owned()
+}
+
+#[wasm_bindgen]
+pub fn demo_address(phrase: &str, index: u32) -> Result<String, JsError> {
+    Ok(Wallet::from_phrase(phrase, NetworkType::Test, 0).map_err(error)?.address(NetworkType::Test, index))
+}
+
+/// The demo wallet's own address for one site, so that two sites cannot tell they have the same visitor.
+#[wasm_bindgen]
+pub fn demo_site_address(phrase: &str, site: &str) -> Result<String, JsError> {
+    demo_address(phrase, qoltanba::site::address_index(site))
+}

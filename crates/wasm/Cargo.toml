@@ -1,0 +1,17 @@
+[package]
+name = "qoltanba-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+qoltanba = { path = "../core", default-features = false }
+bip0039.workspace = true
+zcash_protocol.workspace = true
+# The `wasm-bindgen` command-line tool must have exactly the same version.
+wasm-bindgen = "=0.2.130"
+getrandom = { version = "0.4", features = ["wasm_js"] }
