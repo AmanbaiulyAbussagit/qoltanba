@@ -55,11 +55,31 @@ export function translate(texts, changed = () => {}) {
   return t;
 }
 
-/** Copies text and says so on the button for a moment. */
-export async function copy(button, text, done) {
-  await navigator.clipboard.writeText(text);
-  button.textContent = done;
-  setTimeout(() => (button.textContent = words(button.dataset.t)), 1500);
+/** Says something to screen readers without moving the focus. Needs an element with id "announce" and role "status". */
+export function announce(text) {
+  const box = $("announce");
+  if (!box) return;
+  box.textContent = "";
+  // A new text node after a pause, so that the same words are read again.
+  setTimeout(() => (box.textContent = text), 50);
+}
+
+/**
+ * Copies text and says so on the button for a moment. Without clipboard access (a page opened over plain
+ * http from another computer, or a refused permission) `fallback` selects the text for the visitor to copy, and
+ * the button tells how.
+ */
+export async function copy(button, text, done, fallback = () => {}, manually = done) {
+  let said = done;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    fallback();
+    said = manually;
+  }
+  button.textContent = said;
+  announce(said);
+  setTimeout(() => (button.textContent = words(button.dataset.t)), 2000);
 }
 
 /** Marks a button as working while `task` runs. */

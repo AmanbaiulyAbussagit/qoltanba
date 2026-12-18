@@ -27,8 +27,40 @@
       <h1 data-t="headline"></h1>
       <p class="intro" data-t="intro"></p>
 
-      <section>
-        <h2 data-t="check-title"></h2>
+      <section aria-labelledby="try-title">
+        <h2 id="try-title" data-t="try-title"></h2>
+        <p data-t="try-help"></p>
+        <div class="actions"><button id="new-wallet" class="main" data-t="new-wallet"></button></div>
+        <div id="wallet" hidden>
+          <h3 data-t="wallet-address"></h3>
+          <div id="wallet-address"></div>
+          <label for="message" data-t="message-label"></label>
+          <textarea id="message" rows="3"></textarea>
+          <div class="actions">
+            <button id="sign" class="main" data-t="sign" aria-describedby="sign-time"></button>
+            <button id="another" data-t="another-wallet"></button>
+          </div>
+          <p id="sign-time" class="quiet" data-t="sign-time"></p>
+          <div id="sign-progress" class="progress" hidden>
+            <progress aria-labelledby="sign-progress-text"></progress>
+            <span id="sign-progress-text"><span data-t="signing-now"></span> <span id="sign-elapsed"></span></span>
+          </div>
+        </div>
+        <p id="sign-error" class="error" role="alert" hidden data-t="sign-failed"></p>
+        <div id="signed-box" hidden>
+          <h3 data-t="signed-title"></h3>
+          <p id="signed-in" class="quiet"></p>
+          <pre id="output" class="code" tabindex="0"></pre>
+          <div class="actions">
+            <button id="check-this" class="main" data-t="check-this"></button>
+            <button id="copy" data-t="copy"></button>
+          </div>
+        </div>
+        <p class="quiet" data-t="own-address"></p>
+      </section>
+
+      <section aria-labelledby="check-title">
+        <h2 id="check-title" data-t="check-title"></h2>
         <p data-t="check-help" id="check-help"></p>
         <label for="signed" data-t="check-label"></label>
         <textarea id="signed" class="code" rows="9" spellcheck="false" autocomplete="off" aria-describedby="check-help"></textarea>
@@ -41,32 +73,6 @@
       </section>
 
       <section>
-        <h2 data-t="try-title"></h2>
-        <p data-t="try-help"></p>
-        <div class="actions"><button id="new-wallet" class="main" data-t="new-wallet"></button></div>
-        <div id="wallet" hidden>
-          <h3 data-t="wallet-address"></h3>
-          <p id="wallet-address" class="code"></p>
-          <label for="message" data-t="message-label"></label>
-          <textarea id="message" rows="3"></textarea>
-          <div class="actions">
-            <button id="sign" class="main" data-t="sign"></button>
-            <button id="another" data-t="another-wallet"></button>
-          </div>
-        </div>
-        <p id="sign-error" class="error" role="alert" hidden data-t="sign-failed"></p>
-        <div id="signed-box" hidden>
-          <h3 data-t="signed-title"></h3>
-          <pre id="output" class="code" tabindex="0"></pre>
-          <div class="actions">
-            <button id="check-this" class="main" data-t="check-this"></button>
-            <button id="copy" data-t="copy"></button>
-          </div>
-        </div>
-        <p class="quiet" data-t="own-address"></p>
-      </section>
-
-      <section>
         <h2 data-t="limits-title"></h2>
         <ul>
           <li data-t="limit-person"></li>
@@ -76,5 +82,6 @@
       </section>
     </main>
     <footer><p data-t="local"></p></footer>
+    <div id="announce" class="visually-hidden" role="status"></div>
   </body>
 </html>

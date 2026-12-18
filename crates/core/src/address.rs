@@ -34,6 +34,11 @@ impl SignedAddress {
             }
         }
         let orchard = orchard.ok_or(Error::NoOrchardReceiver)?;
+        // Accept exactly the receivers that the `orchard` crate accepts, so that a wallet and this library never
+        // disagree about which addresses exist.
+        if bool::from(orchard::Address::from_raw_address_bytes(&orchard).is_none()) {
+            return Err(Error::Address);
+        }
         let pk_d: [u8; 32] = orchard[11..].try_into().expect("43 - 11 = 32");
         let pk_d = Option::<pallas::Point>::from(pallas::Point::from_bytes(&pk_d)).ok_or(Error::Address)?;
         if bool::from(pk_d.is_identity()) {

@@ -5,6 +5,14 @@ on:
 permissions:
   contents: read
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
+      - run: cargo +1.100.1 fmt --all -- --check
+      - run: cargo +1.100.1 clippy --release --all-targets --locked -- -D warnings
+
   test:
     strategy:
       fail-fast: false
@@ -16,6 +24,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test
       - run: rustup toolchain install 1.100.1 --profile minimal
+      # Rust first: it builds target/release/qoltanba, which the Node tests use to check WebAssembly against native.
       - run: cargo +1.100.1 test --release --locked
+      - run: node --test
+
+  # The committed web/pkg is a build of crates/wasm. Build it again from source and run the same tests on it.
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown && rustup default 1.100.1
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: node scripts/build-web.mjs
+      - run: cargo build --release --locked -p qoltanba-cli
+      - run: node --test

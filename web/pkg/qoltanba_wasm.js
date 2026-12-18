@@ -36,6 +36,23 @@ export class Checked {
         }
     }
     /**
+     * Characters of the message that do not show or that reorder the text, as `U+202E`, separated by commas.
+     * A page that shows the message must reveal them.
+     * @returns {string}
+     */
+    get hidden() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.__wbg_get_checked_hidden(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
      * @returns {string}
      */
     get message() {
@@ -90,6 +107,16 @@ export class Checked {
         wasm.__wbg_set_checked_address(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * Characters of the message that do not show or that reorder the text, as `U+202E`, separated by commas.
+     * A page that shows the message must reveal them.
+     * @param {string} arg0
+     */
+    set hidden(arg0) {
+        const ptr0 = passStringToWasm0(arg0, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.__wbg_set_checked_hidden(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * @param {string} arg0
      */
     set message(arg0) {
@@ -118,6 +145,12 @@ export class Checked {
 if (Symbol.dispose) Checked.prototype[Symbol.dispose] = Checked.prototype.free;
 
 export class Checker {
+    static __wrap(ptr) {
+        const obj = Object.create(Checker.prototype);
+        obj.__wbg_ptr = ptr;
+        CheckerFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
         this.__wbg_ptr = 0;
@@ -179,6 +212,14 @@ export class DemoSigner {
     free() {
         const ptr = this.__destroy_into_raw();
         wasm.__wbg_demosigner_free(ptr, 0);
+    }
+    /**
+     * A checker that reuses this signer's key: no second wait of seconds.
+     * @returns {Checker}
+     */
+    checker() {
+        const ret = wasm.demosigner_checker(this.__wbg_ptr);
+        return Checker.__wrap(ret);
     }
     constructor() {
         const ret = wasm.demosigner_new();

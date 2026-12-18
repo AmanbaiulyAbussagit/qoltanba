@@ -126,3 +126,59 @@ fn the_verifying_key_is_pinned() {
     // If this changes, every old signature stops verifying: bump the version in text.rs and the docs.
     assert_eq!(verifier().fingerprint(), include_str!("verifying-key.txt").trim());
 }
+
+/// The fingerprint hashes a debug form of the verifying key. This test shows that it is the very string that
+/// halo2 binds every proof to, so the fingerprint follows exactly what makes old proofs verify or not.
+#[test]
+fn the_fingerprint_covers_what_every_proof_is_bound_to() {
+    use ff::FromUniformBytes;
+    use halo2_proofs::transcript::{Blake2bWrite, Challenge255, Transcript};
+    use pasta_curves::{vesta, Fp};
+
+    let pinned = verifier().pinned();
+    let fingerprint = blake2b_simd::Params::new().hash_length(16).personal(b"QoltanbaVk_____1").hash(pinned.as_bytes());
+    assert_eq!(verifier().fingerprint(), fingerprint.to_hex().as_str());
+
+    // halo2_proofs 0.4.2, VerifyingKey::from_parts: the representative of the key in transcripts.
+    let hash = blake2b_simd::Params::new()
+        .hash_length(64)
+        .personal(b"Halo2-Verify-Key")
+        .to_state()
+        .update(&(pinned.len() as u64).to_le_bytes())
+        .update(pinned.as_bytes())
+        .finalize();
+    let repr = Fp::from_uniform_bytes(hash.as_array());
+    type Writer = Blake2bWrite<Vec<u8>, vesta::Affine, Challenge255<vesta::Affine>>;
+    let challenge = |write: &dyn Fn(&mut Writer)| {
+        let mut transcript = Writer::init(vec![]);
+        write(&mut transcript);
+        *transcript.squeeze_challenge_scalar::<()>()
+    };
+    let from_key = challenge(&|t| verifier().verifying_key().hash_into(t).unwrap());
+    let from_string = challenge(&|t| t.common_scalar(repr).unwrap());
+    assert_eq!(from_key, from_string, "halo2 binds proofs to another string than the one the fingerprint hashes");
+
+    // Pinned as well, for implementations that compare transcripts rather than fingerprints.
+    let repr_hex: String = ff::PrimeField::to_repr(&repr).iter().rev().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(repr_hex, include_str!("verifying-key-transcript.txt").trim());
+}
+
+/// The verifier a prover hands out is the same as a fresh one.
+#[test]
+fn the_verifier_of_a_prover_is_a_full_verifier() {
+    let reused = prover().verifier();
+    assert_eq!(reused.fingerprint(), verifier().fingerprint());
+    let wallet = wallet(0);
+    let address = SignedAddress::parse(&wallet.address(Test, 0)).unwrap();
+    let signature = prover().sign(&wallet, &address, MESSAGE).unwrap();
+    assert_eq!(reused.verify(&address, MESSAGE, &signature), Ok(()));
+    assert_eq!(reused.verify(&address, b"other", &signature), Err(Error::Signature));
+}
+
+/// Account numbers above the ZIP 32 limit are refused with their own error, not as a bad phrase.
+#[test]
+fn a_large_account_number_is_named_as_such() {
+    assert!(matches!(Wallet::from_phrase(PHRASE, Test, 0x8000_0000), Err(Error::Account)));
+    assert!(Wallet::from_phrase(PHRASE, Test, 0x7fff_ffff).is_ok());
+    assert!(matches!(Wallet::from_phrase("abandon abandon", Test, 0), Err(Error::Phrase)));
+}

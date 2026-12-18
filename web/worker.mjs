@@ -6,6 +6,10 @@ const ready = init();
 let checker;
 let signer;
 
+// Building a key takes seconds. A checker made from the signer reuses its key instead.
+const getSigner = () => (signer ??= new DemoSigner());
+const getChecker = () => (checker ??= signer ? signer.checker() : new Checker());
+
 const actions = {
   /** A new demo wallet. Its phrase lives in the page only. */
   wallet: ({ phrase = demo_phrase(), site }) => ({
@@ -13,16 +17,15 @@ const actions = {
     address: site ? demo_site_address(phrase, site) : demo_address(phrase, 0),
   }),
   prepare: () => {
-    signer ??= new DemoSigner();
+    getSigner();
   },
-  sign: ({ phrase, address, message }) => {
-    signer ??= new DemoSigner();
-    return signer.sign(phrase, address, message);
+  "prepare-check": () => {
+    getChecker();
   },
+  sign: ({ phrase, address, message }) => getSigner().sign(phrase, address, message),
   check: ({ text }) => {
-    checker ??= new Checker();
-    const { address, network, message, unproven } = checker.check(text);
-    return { address, network, message, unproven };
+    const { address, network, message, unproven, hidden } = getChecker().check(text);
+    return { address, network, message, unproven, hidden };
   },
 };
 

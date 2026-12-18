@@ -23,6 +23,8 @@ zip32 = "0.3"
 bip0039 = { version = "0.15", default-features = false, features = ["std", "rand"] }
 rand = { version = "0.10", features = ["std", "std_rng", "sys_rng", "thread_rng"] }
 base64 = "0.22"
+# Overwrites the copies of the recovery phrase and the seed that this code makes. Already used by bip0039.
+zeroize = { version = "1.9", default-features = false, features = ["alloc"] }
 
 [profile.dev]
 opt-level = 2

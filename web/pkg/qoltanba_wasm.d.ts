@@ -9,6 +9,11 @@ export class Checked {
     free(): void;
     [Symbol.dispose](): void;
     address: string;
+    /**
+     * Characters of the message that do not show or that reorder the text, as `U+202E`, separated by commas.
+     * A page that shows the message must reveal them.
+     */
+    hidden: string;
     message: string;
     network: string;
     /**
@@ -34,6 +39,10 @@ export class Checker {
 export class DemoSigner {
     free(): void;
     [Symbol.dispose](): void;
+    /**
+     * A checker that reuses this signer's key: no second wait of seconds.
+     */
+    checker(): Checker;
     constructor();
     sign(phrase: string, address: string, message: string): string;
 }
@@ -55,10 +64,12 @@ export interface InitOutput {
     readonly __wbg_checker_free: (a: number, b: number) => void;
     readonly __wbg_demosigner_free: (a: number, b: number) => void;
     readonly __wbg_get_checked_address: (a: number) => [number, number];
+    readonly __wbg_get_checked_hidden: (a: number) => [number, number];
     readonly __wbg_get_checked_message: (a: number) => [number, number];
     readonly __wbg_get_checked_network: (a: number) => [number, number];
     readonly __wbg_get_checked_unproven: (a: number) => [number, number];
     readonly __wbg_set_checked_address: (a: number, b: number, c: number) => void;
+    readonly __wbg_set_checked_hidden: (a: number, b: number, c: number) => void;
     readonly __wbg_set_checked_message: (a: number, b: number, c: number) => void;
     readonly __wbg_set_checked_network: (a: number, b: number, c: number) => void;
     readonly __wbg_set_checked_unproven: (a: number, b: number, c: number) => void;
@@ -68,6 +79,7 @@ export interface InitOutput {
     readonly demo_address: (a: number, b: number, c: number) => [number, number, number, number];
     readonly demo_phrase: () => [number, number];
     readonly demo_site_address: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly demosigner_checker: (a: number) => number;
     readonly demosigner_new: () => number;
     readonly demosigner_sign: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly __wbindgen_exn_store: (a: number) => void;

@@ -14,7 +14,8 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 const check = await loadCheck();
 const signer = new DemoSigner();
 const phrase = demo_phrase();
-const { vectors, phrase: vectorPhrase } = JSON.parse(await read("vectors/vectors.json"));
+const vectorsText = await read("vectors/vectors.json");
+const { vectors, phrase: vectorPhrase } = JSON.parse(vectorsText);
 
 test("every vector gives the expected answer in WebAssembly", () => {
   for (const vector of vectors) {
@@ -26,6 +27,88 @@ test("every vector gives the expected answer in WebAssembly", () => {
       assert.ok(REASONS[vector.error], `the page has no words for: ${vector.error}`);
     }
   }
+});
+
+const edge = JSON.parse(await read("vectors/edge-cases.json"));
+
+test("WebAssembly has the same verifying key as the native build, and agrees on every corner case", () => {
+  // The vectors were written by the native library on x86-64; this is the same code compiled for wasm32.
+  assert.equal(signer.checker().fingerprint(), JSON.parse(vectorsText).verifying_key);
+  assert.equal(edge.verifying_key, JSON.parse(vectorsText).verifying_key);
+  for (const vector of edge.vectors) {
+    if (vector.valid) {
+      const { address, network, message, unproven, hidden } = check(vector.signed_text);
+      assert.deepEqual(
+        [address, network, message, unproven, hidden],
+        [vector.address, vector.network, vector.message, vector.unproven.join(","), vector.hidden.join(",")],
+        vector.name,
+      );
+    } else {
+      assert.throws(() => check(vector.signed_text), { message: vector.error }, vector.name);
+      assert.ok(REASONS[vector.error], `the page has no words for: ${vector.error}`);
+    }
+  }
+});
+
+test("the checker a signer hands out answers like a new one", () => {
+  const reused = signer.checker();
+  for (const vector of [...vectors, ...edge.vectors]) {
+    if (vector.valid) assert.equal(reused.check(vector.signed_text).address, vector.address, vector.name);
+    else assert.throws(() => reused.check(vector.signed_text), { message: vector.error }, vector.name);
+  }
+});
+
+test("the demo signer refuses to sign a recovery phrase, and the page has words for it", () => {
+  const address = demo_address(phrase, 0);
+  for (const message of [vectorPhrase, phrase, `my words:\n${phrase.split(" ").map((w, i) => `${i + 1}. ${w}`).join("\n")}`]) {
+    assert.throws(() => signer.sign(phrase, address, message), (error) => {
+      assert.equal(REASONS[error.message], "bad-phrase-message", error.message);
+      return true;
+    });
+  }
+  assert.ok(TEXTS["bad-phrase-message"]);
+});
+
+test("a text signed in WebAssembly passes the native program, if it is built", async (t) => {
+  const { existsSync } = await import("node:fs");
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { fileURLToPath } = await import("node:url");
+  const binary = fileURLToPath(new URL(`../target/release/qoltanba${process.platform === "win32" ? ".exe" : ""}`, import.meta.url));
+  if (!existsSync(binary)) return t.skip("target/release/qoltanba is not built: cargo build --release -p qoltanba-cli");
+  const folder = mkdtempSync(`${tmpdir()}/qoltanba-`);
+  try {
+    const message = "Қолтаңба \u202E001\u202C — WebAssembly → native";
+    writeFileSync(`${folder}/signed.txt`, signer.sign(phrase, demo_address(phrase, 3), message));
+    const shown = execFileSync(binary, ["verify", `${folder}/signed.txt`], { encoding: "utf8" });
+    assert.match(shown, /^VALID/);
+    assert.match(shown, /<U\+202E>001<U\+202C>/);
+    writeFileSync(`${folder}/changed.txt`, signer.sign(phrase, demo_address(phrase, 3), "one").replace("one", "two"));
+    assert.throws(() => execFileSync(binary, ["verify", `${folder}/changed.txt`], { stdio: "pipe" }), (error) => error.status === 1);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("the page keeps its safety rules: worker only, no outside address, the same CSP, words for every state", async () => {
+  const app = await read("web/app.mjs");
+  // Proving and checking happen in the worker: the page itself never loads the library.
+  assert.doesNotMatch(app, /pkg\//);
+  assert.match(await read("web/common.mjs"), /new Worker\(new URL\("\.\/worker\.mjs"/);
+  for (const file of ["web/index.html", "web/app.mjs", "web/common.mjs", "web/worker.mjs", "web/texts.mjs", "web/style.css"])
+    // The one http:// allowed is the name of the SVG namespace in the icon, which is not an address to load.
+    assert.doesNotMatch((await read(file)).replaceAll("xmlns='http://www.w3.org/2000/svg'", ""), /https?:\/\//, file);
+  assert.match(
+    await read("web/index.html"),
+    /content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"/,
+  );
+  // Stranger's text is never parsed as markup.
+  assert.doesNotMatch(app, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
+  // Every key the script asks for exists in three languages.
+  for (const [, key] of app.matchAll(/\b(?:t|fill)\("([^"]+)"/g)) assert.ok(TEXTS[key]?.length === 3, key);
+  for (const key of ["hint-empty", "sign-time", "signing-now", "elapsed", "signed-in", "hidden-warning", "copy-address", "whole-address"])
+    assert.ok(TEXTS[key], key);
 });
 
 test("a demo wallet signs and has another address on every site", () => {

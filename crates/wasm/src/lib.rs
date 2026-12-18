@@ -1,7 +1,10 @@
 //! The same library in the browser. Nothing leaves the page: there are no network calls here.
 #![allow(clippy::new_without_default)] // the constructors are for JavaScript
 
-use qoltanba::{text::SignedMessage, Prover, SignedAddress, Verifier, Wallet};
+use qoltanba::{
+    text::{self, SignedMessage},
+    Prover, SignedAddress, Verifier, Wallet,
+};
 use wasm_bindgen::prelude::*;
 use zcash_protocol::consensus::NetworkType;
 
@@ -17,6 +20,9 @@ pub struct Checked {
     pub message: String,
     /// Receivers inside the address that the signature does not prove, separated by commas.
     pub unproven: String,
+    /// Characters of the message that do not show or that reorder the text, as `U+202E`, separated by commas.
+    /// A page that shows the message must reveal them.
+    pub hidden: String,
 }
 
 #[wasm_bindgen]
@@ -34,9 +40,11 @@ impl Checker {
         let signed = SignedMessage::decode(signed_text).map_err(error)?;
         let address = SignedAddress::parse(&signed.address).map_err(error)?;
         self.0.verify(&address, signed.message.as_bytes(), &signed.signature).map_err(error)?;
+        let hidden: Vec<String> = text::hidden_characters(&signed.message).into_iter().map(text::code_point).collect();
         Ok(Checked {
             network: address.network_name().to_owned(),
             unproven: address.unproven.join(","),
+            hidden: hidden.join(","),
             address: address.text,
             message: signed.message,
         })
@@ -58,11 +66,17 @@ impl DemoSigner {
         DemoSigner(Prover::new())
     }
 
+    /// A checker that reuses this signer's key: no second wait of seconds.
+    pub fn checker(&self) -> Checker {
+        Checker(self.0.verifier())
+    }
+
     pub fn sign(&self, phrase: &str, address: &str, message: &str) -> Result<String, JsError> {
         let address = SignedAddress::parse(address).map_err(error)?;
         let wallet = Wallet::from_phrase(phrase, address.network, 0).map_err(error)?;
         let message = SignedMessage::normalize(message);
-        SignedMessage::check(&message).map_err(error)?;
+        // Also refuses a message that looks like a recovery phrase: the signed text would publish it.
+        SignedMessage::check_before_signing(&message).map_err(error)?;
         let signature = self.0.sign(&wallet, &address, message.as_bytes()).map_err(error)?;
         Ok(SignedMessage { address: address.text, message, signature }.encode())
     }

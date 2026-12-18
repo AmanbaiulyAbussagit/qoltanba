@@ -25,6 +25,7 @@ use orchard::{
 };
 use pasta_curves::{pallas, vesta};
 use zcash_protocol::consensus::NetworkType;
+use zeroize::Zeroizing;
 
 pub use address::SignedAddress;
 use circuit::{public_inputs, AddressCircuit};
@@ -44,6 +45,10 @@ pub enum Error {
     NotYourAddress,
     /// The recovery phrase is not valid.
     Phrase,
+    /// ZIP 32 account numbers are below 2^31.
+    Account,
+    /// The message to sign looks like a recovery phrase. A signed message is public, so it is refused.
+    RecoveryPhrase,
     /// The signature text is damaged or has the wrong length.
     Format,
     /// The proof does not show that the signer owns this address.
@@ -61,6 +66,8 @@ impl std::fmt::Display for Error {
             Error::NoOrchardReceiver => "the address has no Orchard receiver",
             Error::NotYourAddress => "this wallet does not own the address",
             Error::Phrase => "the recovery phrase is not valid",
+            Error::Account => "the account number must be below 2147483648",
+            Error::RecoveryPhrase => "the message looks like a recovery phrase, and a signed message is public",
             Error::Format => "the signature text is damaged",
             Error::Proof => "the proof does not match the address",
             Error::Signature => "the message or the address was changed after signing",
@@ -81,15 +88,21 @@ impl Wallet {
     /// ZIP 32 derivation, the same one wallets use: m/32'/coin'/account'.
     pub fn from_seed(seed: &[u8], network: NetworkType, account: u32) -> Result<Self, Error> {
         let coin = if network == NetworkType::Main { 133 } else { 1 };
-        let account = zip32::AccountId::try_from(account).map_err(|_| Error::Phrase)?;
+        let account = zip32::AccountId::try_from(account).map_err(|_| Error::Account)?;
         let sk = SpendingKey::from_zip32_seed(seed, coin, account).map_err(|_| Error::Phrase)?;
         Ok(Self { fvk: FullViewingKey::from(&sk), sk })
     }
 
+    /// BIP 39 with an empty passphrase, then ZIP 32. Errors never contain the phrase.
+    ///
+    /// The copies of the phrase and of the seed made here are overwritten when they are no longer needed. The
+    /// spending key itself, and the copies that `orchard` and the prover make, are not: this lowers the time a
+    /// secret stays in memory, it does not guarantee that no copy is left.
     pub fn from_phrase(phrase: &str, network: NetworkType, account: u32) -> Result<Self, Error> {
-        let words = phrase.split_whitespace().collect::<Vec<_>>().join(" ");
+        let words = Zeroizing::new(phrase.split_whitespace().collect::<Vec<_>>().join(" "));
         let mnemonic = bip0039::Mnemonic::<bip0039::English>::from_phrase(&words).map_err(|_| Error::Phrase)?;
-        Self::from_seed(&mnemonic.to_seed(""), network, account)
+        let seed = Zeroizing::new(mnemonic.to_seed(""));
+        Self::from_seed(&seed[..], network, account)
     }
 
     /// An address with only an Orchard receiver. Real wallets may add other receivers.
@@ -182,13 +195,26 @@ impl Verifier {
         Self { params, vk }
     }
 
-    /// Fingerprint of the verifying key. Signer and verifier must agree on it.
+    /// Fingerprint of the verifying key, version 1. Signer and verifier must agree on it.
+    ///
+    /// `BLAKE2b-128("QoltanbaVk_____1", S)`, where `S` is the debug form of halo2's pinned verifying key. `S` is
+    /// not an arbitrary debugging output: `halo2_proofs` itself hashes exactly this string (as
+    /// `BLAKE2b-512("Halo2-Verify-Key", LE64(len S) || S)`) into the transcript of every proof, so a proof made
+    /// for another `S` does not verify. The fingerprint therefore changes exactly when old signatures stop
+    /// verifying. `halo2_proofs` has no other canonical encoding of a verifying key; a test checks that the
+    /// string hashed here is the one the transcript uses, and another pins the value.
     pub fn fingerprint(&self) -> String {
-        let hash = Blake2b::new()
-            .hash_length(16)
-            .personal(b"QoltanbaVk_____1")
-            .hash(format!("{:?}", self.vk.pinned()).as_bytes());
+        let hash = Blake2b::new().hash_length(16).personal(b"QoltanbaVk_____1").hash(self.pinned().as_bytes());
         hash.to_hex().to_string()
+    }
+
+    /// The string `S` of [`Verifier::fingerprint`].
+    pub fn pinned(&self) -> String {
+        format!("{:?}", self.vk.pinned())
+    }
+
+    pub fn verifying_key(&self) -> &VerifyingKey<vesta::Affine> {
+        &self.vk
     }
 
     pub fn verify(&self, address: &SignedAddress, message: &[u8], signature: &AddressSignature) -> Result<(), Error> {
@@ -226,6 +252,11 @@ impl Prover {
         let Verifier { params, vk } = Verifier::new();
         let pk = plonk::keygen_pk(&params, vk, &AddressCircuit::default()).expect("the circuit is fixed");
         Self { params, pk }
+    }
+
+    /// A verifier with the same parameters and key, without building them again.
+    pub fn verifier(&self) -> Verifier {
+        Verifier { params: self.params.clone(), vk: self.pk.get_vk().clone() }
     }
 
     pub fn sign(&self, wallet: &Wallet, address: &SignedAddress, message: &[u8]) -> Result<AddressSignature, Error> {

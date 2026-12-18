@@ -1,4 +1,4 @@
-import { $, busy, copy, run, translate } from "./common.mjs";
+import { $, announce, busy, copy, run, translate } from "./common.mjs";
 import { EXAMPLE } from "./example.mjs";
 import { REASONS, TEXTS } from "./texts.mjs";
 
@@ -6,46 +6,90 @@ import { REASONS, TEXTS } from "./texts.mjs";
 let answer = null;
 let wallet = null;
 let suggested = "";
+let signedSeconds = 0;
 
 const t = translate(TEXTS, () => {
   // The suggested message follows the language until the visitor types their own.
   if ($("message").value === suggested) $("message").value = suggested = TEXTS["message-default"][["en", "kk", "ru"].indexOf(document.documentElement.lang)];
   showAnswer();
+  showWallet();
+  showSignedIn();
 });
+const fill = (key, values) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, value), t(key));
 
-function row(list, name, value, className = "") {
-  const dt = document.createElement("dt");
-  const dd = document.createElement("dd");
-  dt.textContent = t(name);
-  dd.textContent = value; // textContent: a signed message is a stranger's text and must never become markup
-  dd.className = className;
-  list.append(dt, dd);
+function element(tag, className = "", text = "") {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.textContent = text; // textContent: everything shown here may be a stranger's text, never markup
+  return node;
+}
+
+/**
+ * A long address: its start and end, a button that copies all of it, and the whole of it on request. Both
+ * ends are shown because an address with the same start and end is out of reach of a forger.
+ */
+function addressView(address) {
+  const box = element("div", "address");
+  const short = address.length > 32 ? `${address.slice(0, 16)}…${address.slice(-10)}` : address;
+  const full = element("p", "code address-full", address);
+  const details = element("details");
+  details.append(element("summary", "", t("whole-address")), full);
+  const button = element("button", "small", t("copy-address"));
+  button.type = "button";
+  button.dataset.t = "copy-address";
+  button.onclick = () =>
+    copy(button, address, t("address-copied"), () => {
+      details.open = true;
+      getSelection().selectAllChildren(full);
+    }, t("copy-manually"));
+  box.append(element("code", "address-short", short), button, details);
+  return box;
+}
+
+/** The message, with every character the library calls hidden replaced by a visible mark. */
+function messageView(message, hidden) {
+  const dd = element("dd", "message");
+  const marked = new Set(hidden.split(",").filter(Boolean).map((name) => parseInt(name.slice(2), 16)));
+  let plain = "";
+  for (const char of message) {
+    if (!marked.has(char.codePointAt(0))) {
+      plain += char;
+      continue;
+    }
+    dd.append(plain, element("mark", "hidden-char", `U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`));
+    plain = "";
+  }
+  dd.append(plain);
+  return dd;
+}
+
+function row(list, name, value) {
+  const dd = value instanceof Element && value.tagName === "DD" ? value : element("dd");
+  if (dd !== value) dd.append(value);
+  list.append(element("dt", "", t(name)), dd);
 }
 
 function showAnswer() {
   const box = $("result");
   box.replaceChildren();
   if (!answer) return;
-  if (answer.failed) {
-    // Nothing was checked, so there is no stamp either: "not valid" would be a verdict.
-    const text = document.createElement("p");
-    text.className = "error";
-    text.textContent = t("bad-library");
-    box.append(text);
+  if (answer.empty) {
+    // Nothing was given, so there is no verdict either.
+    box.append(element("p", "hint", t("hint-empty")));
     return;
   }
-  const card = document.createElement("div");
-  card.className = `answer ${answer.ok ? "good" : "bad"}`;
-  const stamp = document.createElement("strong");
-  stamp.className = "stamp";
-  stamp.textContent = t(answer.ok ? "valid" : "invalid");
-  const text = document.createElement("p");
-  text.textContent = t(answer.ok ? "valid-text" : answer.reason);
-  card.append(stamp, text);
+  if (answer.failed) {
+    // Nothing was checked, so there is no stamp either: "not valid" would be a verdict.
+    box.append(element("p", "error", t("bad-library")));
+    return;
+  }
+  const card = element("div", `answer ${answer.ok ? "good" : "bad"}`);
+  card.append(element("strong", "stamp", t(answer.ok ? "valid" : "invalid")), element("p", "", t(answer.ok ? "valid-text" : answer.reason)));
   if (answer.ok) {
-    const list = document.createElement("dl");
-    row(list, "message", answer.message);
-    row(list, "address", answer.address, "code");
+    if (answer.hidden) card.append(element("p", "warning", fill("hidden-warning", { list: answer.hidden.replaceAll(",", ", ") })));
+    const list = element("dl");
+    row(list, "message", messageView(answer.message, answer.hidden));
+    row(list, "address", addressView(answer.address));
     row(list, "network", t(answer.network));
     if (answer.unproven) row(list, "not-proven", `${t("not-proven-text")} ${answer.unproven.replaceAll(",", ", ")}`);
     card.append(list);
@@ -69,15 +113,22 @@ function setSigned(text) {
 }
 
 async function check() {
+  const text = $("signed").value;
+  if (!text.trim()) {
+    answer = { empty: true };
+    showAnswer();
+    return;
+  }
   answer = null;
   showAnswer();
-  const text = $("signed").value;
+  $("result").setAttribute("aria-busy", "true");
   const result = await busy($("check"), t("checking"), () =>
     run("check", { text }).then(
       (checked) => ({ ok: true, ...checked }),
       (error) => (REASONS[error.message] ? { ok: false, reason: REASONS[error.message] } : { failed: true }),
     ),
   );
+  $("result").removeAttribute("aria-busy");
   // The text may have been edited while the check ran: then this is the answer to something else.
   if ($("signed").value !== text) return;
   answer = result;
@@ -101,6 +152,14 @@ function showSignError(key) {
   $("sign-error").textContent = t(key);
 }
 
+function showWallet() {
+  if (wallet) $("wallet-address").replaceChildren(addressView(wallet.address));
+}
+
+function showSignedIn() {
+  $("signed-in").textContent = signedSeconds ? fill("signed-in", { s: signedSeconds }) : "";
+}
+
 async function newWallet() {
   showSignError("");
   try {
@@ -109,7 +168,7 @@ async function newWallet() {
     showSignError("bad-library");
     return;
   }
-  $("wallet-address").textContent = wallet.address;
+  showWallet();
   $("wallet").hidden = false;
   $("signed-box").hidden = true;
   $("new-wallet").hidden = true;
@@ -119,22 +178,44 @@ async function newWallet() {
 async function sign() {
   showSignError("");
   $("signed-box").hidden = true;
+  $("another").disabled = true;
+  const started = performance.now();
+  const seconds = () => Math.floor((performance.now() - started) / 1000);
+  const tick = () => ($("sign-elapsed").textContent = fill("elapsed", { s: seconds() }));
+  tick();
+  $("sign-progress").hidden = false;
+  const timer = setInterval(tick, 1000);
   try {
     $("output").textContent = await busy($("sign"), t("signing"), () => run("sign", { ...wallet, message: $("message").value }));
+    signedSeconds = Math.max(1, Math.round((performance.now() - started) / 1000));
+    showSignedIn();
     $("signed-box").hidden = false;
+    announce($("signed-in").textContent);
+    run("prepare-check").catch(() => {}); // so that "Check it" answers at once
   } catch (error) {
-    showSignError(REASONS[error.message] === "bad-format" ? "sign-failed" : "bad-library");
+    const reason = REASONS[error.message];
+    showSignError(reason === "bad-format" ? "sign-failed" : reason === "bad-phrase-message" ? reason : "bad-library");
+  } finally {
+    clearInterval(timer);
+    $("sign-progress").hidden = true;
+    $("another").disabled = false;
   }
 }
 
 $("check").onclick = check;
 $("signed").oninput = () => setSigned($("signed").value);
-$("example").onclick = () => { setSigned(EXAMPLE); check(); };
+// The first check builds a key for about two seconds: start it once the visitor shows interest.
+$("signed").addEventListener("focus", () => run("prepare-check").catch(() => {}), { once: true });
+$("example").onclick = () => {
+  setSigned(EXAMPLE);
+  check();
+};
 $("tamper").onclick = tamper;
 $("new-wallet").onclick = newWallet;
 $("another").onclick = newWallet;
 $("sign").onclick = sign;
-$("copy").onclick = () => copy($("copy"), $("output").textContent, t("copied"));
+$("copy").onclick = () =>
+  copy($("copy"), $("output").textContent, t("copied"), () => getSelection().selectAllChildren($("output")), t("copy-manually"));
 $("check-this").onclick = () => {
   setSigned($("output").textContent);
   $("signed").scrollIntoView({ block: "center" });

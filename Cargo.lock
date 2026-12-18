@@ -841,6 +841,7 @@ dependencies = [
  "serde_json",
  "zcash_address",
  "zcash_protocol",
+ "zeroize",
  "zip32",
 ]
 
@@ -849,8 +850,12 @@ name = "qoltanba-cli"
 version = "0.1.0"
 dependencies = [
  "bip0039",
+ "libc",
  "qoltanba",
+ "serde_json",
+ "windows-sys",
  "zcash_protocol",
+ "zeroize",
 ]
 
 [[package]]
@@ -1232,6 +1237,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "windows-link"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
+
+[[package]]
+name = "windows-sys"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
+dependencies = [
+ "windows-link",
 ]
 
 [[package]]

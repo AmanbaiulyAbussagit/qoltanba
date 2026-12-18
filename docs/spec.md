@@ -5,7 +5,7 @@
 | Status | Draft, experimental, not audited |
 | Version | 1 |
 | Reference implementation | `crates/core` in this repository |
-| Test vectors | `vectors/vectors.json` |
+| Test vectors | `vectors/vectors.json`, corner cases in `vectors/edge-cases.json` |
 
 This document uses the notation of the [Zcash Protocol Specification](https://zips.z.cash/protocol/protocol.pdf). It is written in the style of a ZIP, but it is not one and nobody has assigned it a number.
 
@@ -55,13 +55,22 @@ These are the "spend authority" and "diversified address integrity" conditions o
 
 Implementations MUST use the corrected variable-base multiplication (`CircuitVersion::AnchoredBase`). The earlier version is unsound.
 
-The verifying key is identified by the fingerprint
+The verifying key is identified by the fingerprint, version 1:
 
 ```
-BLAKE2b-128("QoltanbaVk_____1", debug form of the pinned verifying key) = f035f91ad99a60dd060a0a8735ed7bf6
+S           = the Debug form of vk.pinned() in halo2_proofs 0.4.2, as UTF-8
+fingerprint = BLAKE2b-128("QoltanbaVk_____1", S) = f035f91ad99a60dd060a0a8735ed7bf6
 ```
 
-Prover and verifier must have the same one. The fingerprint is computed from a debugging output of `halo2_proofs` 0.4.2, so it is only comparable within that version.
+Prover and verifier must have the same one. `S` is not only a debugging output: `halo2_proofs` 0.4.2 hashes the same string into the transcript of every proof, as
+
+```
+transcript_repr = BLAKE2b-512("Halo2-Verify-Key", LE64(length(S)) || S), read as a little-endian
+                  number and reduced modulo the order of the Vesta scalar field
+                = 0x0cfa3e3aa833dc37357845b23b8deff18f86f00f97612af374b962e73084aca5
+```
+
+so a proof made under another `S` does not verify, and the fingerprint names exactly what proofs are bound to. The tests recompute both values from the key and check that the transcript starts with `transcript_repr` (`crates/core/tests/signature.rs`, `crates/core/tests/verifying-key-transcript.txt`). Another version of `halo2_proofs` may print `S` differently: then both values change, old signatures no longer verify, and the fingerprint gets a new version number. It is never redefined silently.
 
 ## Signing
 
@@ -87,7 +96,7 @@ The quoted strings are the 16-byte personalization of BLAKE2b. `LE64` is a 64-bi
 
 ## Verifying
 
-1. Decode the address. Refuse if it has no Orchard receiver, or if `pk_d` is not a valid point other than the identity.
+1. Decode the address. Refuse if it has no Orchard receiver, if the `orchard` crate does not accept the receiver as an address, or if `pk_d` is not a valid point other than the identity. An address written in capitals (as in a QR code) is accepted; `address_text` in the digest is always the lowercase encoding.
 2. Refuse unless the signature has exactly 4384 bytes and `rk` is a valid point.
 3. Refuse unless `RedPallas.Verify(rk, digest, sig)` holds.
 4. Refuse unless `π` verifies for the public inputs `(rk, g_d, pk_d)`.
@@ -124,6 +133,8 @@ Address: <unified address>
 - Between the marker and the empty line there are exactly the two lines shown. A verifier MUST refuse anything else.
 - The verifier ignores white space in the base64 text. It refuses other characters, missing padding and unused bits that are not zero.
 - Text before the first marker and after the last one is not part of the message. A program that shows the result MUST show the message it verified, not the text it was given.
+- A signer SHOULD refuse a message that looks like a recovery phrase: twelve or more words in a row from the BIP 39 English list, where numbers and punctuation between them do not count. The signed text is public. A verifier does not apply this rule (vector "recovery phrase as the message").
+- A program that shows a verified message SHOULD make visible the characters a reader does not see or that change the order of the text: control characters other than line feed and tab, bidirectional controls (U+202A–U+202E, U+2066–U+2069), zero width characters and the others listed in `text::is_hidden`. The signature covers them like any other character; a right-to-left override can make "pay 100" look like "pay 001" (vector "hidden characters").
 
 ## Signing in to a website
 
@@ -163,5 +174,5 @@ on each site. `host` is what the browser shows, in lowercase ASCII and without a
 ## Open questions
 
 - The scheme and its implementation need a review by cryptographers.
-- The fingerprint of the verifying key should not depend on a debugging format.
+- The fingerprint of the verifying key depends on how `halo2_proofs` prints the pinned key. Halo 2 itself binds proofs to that string, so this is pinned by tests, but a key encoding defined byte by byte would be easier for other implementations.
 - A signature for all receivers of an address would need schemes for Sapling and transparent receivers next to this one.
