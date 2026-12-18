@@ -120,8 +120,8 @@ Paste the contents of `signed-login.txt` into the page and press **Sign in**. No
 
 | Command | Expected result |
 |---|---|
-| `node --test` | 14 tests pass in about 80 seconds: all vectors in WebAssembly, the sign-in rules, the server |
-| `cargo test --release --locked` | 15 tests pass: circuit, signatures, forgeries, vectors, file formats |
+| `cargo test --release --locked` | 41 tests pass: circuit, signatures, forgeries, vectors, file formats, the recovery phrase prompt and files, thousands of randomly changed texts |
+| `node --test` | 19 tests pass in about 85 seconds: all vectors in WebAssembly, the sign-in rules, the server, and a WebAssembly signature checked by the program that `cargo test` built. One more, the comparison of addresses with Zingo PC, runs only when `ZINGO_NATIVE` names its `native.node`, and is skipped otherwise |
 
 We ran both on Windows 11, and checked that the code compiles for Linux and macOS. `.github/workflows/test.yml` runs the tests on all three after every push.
 
