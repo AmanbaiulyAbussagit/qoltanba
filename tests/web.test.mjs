@@ -219,6 +219,9 @@ before(async () => {
   await new Promise((ok) => probe.close(ok));
   origin = `http://${domain}`;
   server = createApp({ domain, login: createLogin({ domain, network: "test", check }) });
+  // Making a proof in WebAssembly blocks this process, server and client alike, for several seconds. On a slow machine that
+  // outlasts Node's 5 s keep-alive, and the server closes the connection that fetch is about to use again ("fetch failed").
+  server.keepAliveTimeout = 120_000;
   await new Promise((ok) => server.listen(domain.split(":")[1], "127.0.0.1", ok));
 });
 after(() => server.close());
@@ -226,14 +229,15 @@ const post = (path, body, headers = {}) => fetch(origin + path, { method: "POST"
 
 test("server: sign in, be recognised, sign out", async () => {
   const { text } = await (await post("/api/challenge")).json();
-  const response = await post("/api/login", sign(text));
+  const signed = sign(text);
+  const response = await post("/api/login", signed);
   assert.equal(response.status, 200);
   const cookie = response.headers.get("set-cookie");
   assert.match(cookie, /HttpOnly; SameSite=Strict/);
   const session = { cookie: cookie.split(";")[0] };
   const me = async () => (await fetch(`${origin}/api/me`, { headers: session })).json();
   assert.deepEqual(await me(), { address, visits: 1 });
-  assert.deepEqual(await (await post("/api/login", sign(text))).json(), { code: "used", message: "This text has been used already." });
+  assert.deepEqual(await (await post("/api/login", signed)).json(), { code: "used", message: "This text has been used already." });
   await post("/api/logout", undefined, session);
   assert.deepEqual(await me(), {});
 });
