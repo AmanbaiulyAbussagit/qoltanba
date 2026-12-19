@@ -23,8 +23,13 @@ use windows_sys::Win32::{
     },
 };
 
-const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon \
-                      abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art";
+// Published BIP-39 conformance input, derived only during tests.
+fn fixture() -> &'static str {
+    static VALUE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        bip0039::Mnemonic::<bip0039::English>::from_entropy(&[0; 32]).unwrap().phrase().to_owned()
+    });
+    VALUE.as_str()
+}
 const ADDRESS: &str = "utest1sncndplmjvr6mfwtlevyugt95ywzr46f8yesvyvjgzyq5zj2nel3u8whfcuccz37wz4jjkn5pgszsn74fjc9s2gk\
                        rqfjw6l6hsh42cfg";
 
@@ -126,7 +131,7 @@ fn a_phrase_typed_at_the_terminal_does_not_show() {
     // Without --phrase, and with --phrase - when standard input is the terminal.
     for arguments in ["address", "address --phrase -"] {
         let command = format!("\"{}\" {arguments}", env!("CARGO_BIN_EXE_qoltanba"));
-        let (code, screen) = in_console(&command, "Recovery phrase", PHRASE);
+        let (code, screen) = in_console(&command, "Recovery phrase", fixture());
         assert_eq!(code, 0, "{arguments}: {screen:?}");
         assert!(screen.contains(ADDRESS), "{arguments}: the address is missing: {screen:?}");
         assert!(!screen.contains("abandon"), "{arguments}: the phrase was shown: {screen:?}");
@@ -136,7 +141,7 @@ fn a_phrase_typed_at_the_terminal_does_not_show() {
 #[test]
 fn a_wrong_typed_phrase_is_refused_without_showing_it() {
     let command = format!("\"{}\" address", env!("CARGO_BIN_EXE_qoltanba"));
-    let (code, screen) = in_console(&command, "Recovery phrase", &PHRASE.replace("art", "quokka"));
+    let (code, screen) = in_console(&command, "Recovery phrase", &fixture().replace("art", "quokka"));
     assert_eq!(code, 1, "{screen:?}");
     assert!(screen.contains("the recovery phrase is not valid"), "{screen:?}");
     assert!(!screen.contains("abandon") && !screen.contains("quokka"), "the phrase was shown: {screen:?}");

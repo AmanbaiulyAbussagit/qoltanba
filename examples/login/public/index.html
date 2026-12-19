@@ -24,24 +24,33 @@
     </header>
     <main>
       <noscript><p class="error">This page needs JavaScript.</p></noscript>
+      <p class="eyebrow">Orchard &nbsp; / &nbsp; Testnet &nbsp; · &nbsp; Local demo</p>
       <h1 data-t="headline"></h1>
       <p class="intro" data-t="intro"></p>
 
+      <div id="feedback" hidden>
+        <p id="error" class="error" role="alert"></p>
+        <button id="retry" data-t="retry" hidden></button>
+      </div>
+      <p id="loading" role="status" data-t="loading"></p>
+      <div class="actions"><button id="forget" hidden data-t="forget"></button></div>
+      <p id="notice" role="status"></p>
       <div id="out" hidden>
         <section>
           <h2 data-t="text-title"></h2>
           <p data-t="text-help"></p>
           <pre id="text" class="code" tabindex="0"></pre>
+          <p id="countdown" class="quiet"></p>
           <div class="actions"><button id="again" data-t="again"></button></div>
         </section>
         <section>
           <h2 data-t="sign-title"></h2>
           <p data-t="demo-help"></p>
           <div class="actions"><button id="demo" class="main" data-t="demo-sign"></button></div>
-          <h3 data-t="cli-title"></h3>
+          <details id="cli"><summary data-t="cli-title"></summary>
           <div class="actions"><a id="save" class="button" download="login.txt" data-t="save"></a></div>
           <p data-t="cli-help"></p>
-          <pre id="command" class="code" tabindex="0"></pre>
+          <pre id="command" class="code" tabindex="0"></pre></details>
         </section>
         <section>
           <h2 data-t="send-title"></h2>
@@ -62,7 +71,7 @@
           <button id="replay" data-t="replay" hidden></button>
         </div>
       </section>
-      <p id="error" class="error" role="alert"></p>
+      <p class="quiet" data-t="privacy"></p>
     </main>
     <footer><p><a href="/" data-t="back"></a></p></footer>
   </body>

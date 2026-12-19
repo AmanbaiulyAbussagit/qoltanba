@@ -312,7 +312,7 @@ export function demo_phrase() {
 }
 
 /**
- * The demo wallet's own address for one site, so that two sites cannot tell they have the same visitor.
+ * Site-specific v2 address. Reuse and metadata can still link accounts.
  * @param {string} phrase
  * @param {string} site
  * @returns {string}

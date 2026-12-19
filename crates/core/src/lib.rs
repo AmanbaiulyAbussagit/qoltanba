@@ -107,6 +107,10 @@ impl Wallet {
 
     /// An address with only an Orchard receiver. Real wallets may add other receivers.
     pub fn address(&self, network: NetworkType, index: u32) -> String {
+        self.address_at(network, index.into())
+    }
+
+    pub fn address_at(&self, network: NetworkType, index: zip32::DiversifierIndex) -> String {
         use zcash_address::unified::{self, Encoding, Receiver, Revision, Uitem};
         let raw = self.fvk.address_at(index, Scope::External).to_raw_address_bytes();
         unified::Address::try_from_items(Revision::R0, vec![Uitem::Data(Receiver::Orchard(raw))])

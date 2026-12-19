@@ -2,9 +2,13 @@ use qoltanba::{text::SignedMessage, Error, Prover, SignedAddress, Verifier, Wall
 use std::sync::OnceLock;
 use zcash_protocol::consensus::NetworkType::{Main, Test};
 
-// A public test phrase. Never send money to it.
-const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon \
-                      abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art";
+// Published BIP-39 conformance input, derived only during tests.
+fn fixture() -> &'static str {
+    static VALUE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        bip0039::Mnemonic::<bip0039::English>::from_entropy(&[0; 32]).unwrap().phrase().to_owned()
+    });
+    VALUE.as_str()
+}
 const MESSAGE: &[u8] = "Бұл мекенжай менікі / I own this address".as_bytes();
 
 fn prover() -> &'static Prover {
@@ -16,7 +20,7 @@ fn verifier() -> &'static Verifier {
     CELL.get_or_init(Verifier::new)
 }
 fn wallet(account: u32) -> Wallet {
-    Wallet::from_phrase(PHRASE, Test, account).unwrap()
+    Wallet::from_phrase(fixture(), Test, account).unwrap()
 }
 
 #[test]
@@ -67,7 +71,7 @@ fn a_thief_cannot_reuse_a_proof_for_a_new_message() {
 #[test]
 fn works_for_any_address_of_the_wallet_on_both_networks() {
     for (network, index) in [(Main, 0), (Main, 7), (Test, 123_456)] {
-        let wallet = Wallet::from_phrase(PHRASE, network, 0).unwrap();
+        let wallet = Wallet::from_phrase(fixture(), network, 0).unwrap();
         let address = SignedAddress::parse(&wallet.address(network, index)).unwrap();
         let signature = prover().sign(&wallet, &address, MESSAGE).unwrap();
         assert_eq!(verifier().verify(&address, MESSAGE, &signature), Ok(()));
@@ -178,7 +182,7 @@ fn the_verifier_of_a_prover_is_a_full_verifier() {
 /// Account numbers above the ZIP 32 limit are refused with their own error, not as a bad phrase.
 #[test]
 fn a_large_account_number_is_named_as_such() {
-    assert!(matches!(Wallet::from_phrase(PHRASE, Test, 0x8000_0000), Err(Error::Account)));
-    assert!(Wallet::from_phrase(PHRASE, Test, 0x7fff_ffff).is_ok());
-    assert!(matches!(Wallet::from_phrase("abandon abandon", Test, 0), Err(Error::Phrase)));
+    assert!(matches!(Wallet::from_phrase(fixture(), Test, 0x8000_0000), Err(Error::Account)));
+    assert!(Wallet::from_phrase(fixture(), Test, 0x7fff_ffff).is_ok());
+    assert!(matches!(Wallet::from_phrase("invalid test input", Test, 0), Err(Error::Phrase)));
 }

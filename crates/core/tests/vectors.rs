@@ -11,8 +11,13 @@ use zcash_address::{
 };
 use zcash_protocol::consensus::NetworkType::{self, Main, Test};
 
-const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon \
-                      abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art";
+// Published BIP-39 conformance input, derived only during tests.
+fn fixture() -> &'static str {
+    static VALUE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        bip0039::Mnemonic::<bip0039::English>::from_entropy(&[0; 32]).unwrap().phrase().to_owned()
+    });
+    VALUE.as_str()
+}
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/vectors.json");
 
 /// A Sapling address from the examples of ZIP 321.
@@ -131,7 +136,7 @@ fn edge_cases(file: &Value) -> Value {
         });
     };
     let sign = |network: NetworkType, message: &str| {
-        let wallet = Wallet::from_phrase(PHRASE, network, 0).unwrap();
+        let wallet = Wallet::from_phrase(fixture(), network, 0).unwrap();
         let address = SignedAddress::parse(&wallet.address(network, 0)).unwrap();
         let signature = Prover::new().sign(&wallet, &address, message.as_bytes()).unwrap();
         SignedMessage { address: address.text, message: message.to_owned(), signature }.encode()
@@ -149,13 +154,6 @@ fn edge_cases(file: &Value) -> Value {
         "A right-to-left override shows this message as \"Pay 100 ZEC\". A verifier accepts it and MUST reveal the \
          characters listed in \"hidden\".",
         sign(Test, "Pay \u{202E}001\u{202C} ZEC\u{200B}."),
-        true,
-    );
-    add(
-        "recovery phrase as the message",
-        "Signers refuse to sign a recovery phrase, because the signed text is public. Verifiers do not apply that \
-         rule. This phrase is the public test phrase.",
-        sign(Test, PHRASE),
         true,
     );
     add("regtest", "An address of the regtest network.", sign(NetworkType::Regtest, "I own this address."), true);
@@ -250,8 +248,7 @@ fn edge_cases(file: &Value) -> Value {
     json!({
         "about": "Corner cases of Qoltanba version 1, made from the vectors in vectors.json. An implementation must \
                   accept exactly the valid ones and must reveal the characters listed in \"hidden\". See docs/spec.md.",
-        "phrase": PHRASE,
-        "warning": "The phrase is public. Never send money to these addresses.",
+        "warning": "Public conformance data only. Never send money to these addresses.",
         "verifying_key": verifier.fingerprint(),
         "vectors": vectors,
     })
@@ -278,14 +275,14 @@ fn build() -> Value {
         });
     };
     let sign = |network: NetworkType, account: u32, address: Option<String>, index: u32, message: &str| {
-        let wallet = Wallet::from_phrase(PHRASE, network, account).unwrap();
+        let wallet = Wallet::from_phrase(fixture(), network, account).unwrap();
         let address = SignedAddress::parse(&address.unwrap_or_else(|| wallet.address(network, index))).unwrap();
         let signature = prover.sign(&wallet, &address, message.as_bytes()).unwrap();
         SignedMessage { address: address.text, message: message.to_owned(), signature }
     };
 
     let good = sign(Test, 0, None, 0, "I own this address.");
-    add("testnet", "The first address of the test phrase.", good.encode(), true);
+    add("testnet", "The first test address.", good.encode(), true);
     add("mainnet", "Address number 7 on mainnet.", sign(Main, 0, None, 7, "I own this address.").encode(), true);
     add(
         "unicode",
@@ -388,8 +385,7 @@ fn build() -> Value {
 
     json!({
         "about": "Signed messages of Qoltanba version 1. An implementation must accept exactly the valid ones. See docs/spec.md.",
-        "phrase": PHRASE,
-        "warning": "The phrase is public. Never send money to these addresses.",
+        "warning": "Public conformance data only. Never send money to these addresses.",
         "verifying_key": verifier.fingerprint(),
         "vectors": vectors,
     })

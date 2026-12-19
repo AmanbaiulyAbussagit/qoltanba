@@ -115,3 +115,28 @@ button.small { min-height: 2.25rem; padding: 0.2rem 0.7rem; font-size: 0.9rem; }
 /* What the library calls hidden, made visible. */
 dd.message { unicode-bidi: isolate; }
 mark.hidden-char { background: var(--gold); color: #15181d; border-radius: 3px; padding: 0 0.2em; font: 0.8em/1.4 "Cascadia Mono", Consolas, ui-monospace, Menlo, monospace; }
+
+/* Local tools share the same visual language, including in dark mode. */
+body { min-height: 100vh; background: radial-gradient(ellipse at 55% -10%, light-dark(#fff6de, #2b261b), transparent 45rem), var(--page); }
+.eyebrow { margin: 2.25rem 0 0.7rem; color: var(--soft); font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .095em; }
+.eyebrow + h1 { margin-top: 0; }
+.tools { flex-wrap: wrap; gap: .6rem; margin: -0.5rem 0 1.5rem; }
+.tools a, footer a { color: inherit; text-underline-offset: .22em; }
+.tools a { display: inline-flex; padding: .55rem .9rem; border: 1px solid var(--line); border-radius: 2rem; background: var(--card); font-size: .95rem; font-weight: 600; text-decoration: none; }
+.tools a:hover { border-color: currentColor; }
+.tools #try-login { border-color: var(--gold); }
+section { box-shadow: 0 2px 8px #00000008; border: 1px solid light-dark(#0000000d, #ffffff12); }
+h2 { scroll-margin-top: 2rem; }
+.error:empty { margin: 0; }
+#feedback:not([hidden]) { margin: 1rem 0; }
+#countdown { font-variant-numeric: tabular-nums; }
+#in h2 { color: var(--good); }
+#text { max-height: none; }
+#cli { margin: 1.2rem 0 0; }
+#cli summary { cursor: pointer; font-weight: 600; }
+@media (max-width: 34rem) {
+  header, main, footer { padding-inline: .8rem; }
+  .actions button, .actions .button { max-width: 100%; overflow-wrap: anywhere; }
+  nav button { padding-inline: .45rem; }
+  .tools { gap: .35rem; }
+}

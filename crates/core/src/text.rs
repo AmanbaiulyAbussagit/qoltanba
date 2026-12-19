@@ -169,27 +169,32 @@ pub fn reveal(message: &str) -> String {
 mod tests {
     use super::*;
 
-    const PHRASE: &str =
-        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    // Published BIP-39 conformance input, derived only during tests.
+    fn fixture() -> &'static str {
+        static VALUE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+            bip0039::Mnemonic::<bip0039::English>::from_entropy(&[0; 16]).unwrap().phrase().to_owned()
+        });
+        VALUE.as_str()
+    }
 
     #[test]
     fn a_recovery_phrase_is_recognised_in_any_layout() {
-        assert!(looks_like_recovery_phrase(PHRASE));
-        assert!(looks_like_recovery_phrase(&PHRASE.to_uppercase()));
-        let numbered: Vec<String> = PHRASE.split(' ').enumerate().map(|(i, w)| format!("{}. {w},", i + 1)).collect();
+        assert!(looks_like_recovery_phrase(fixture()));
+        assert!(looks_like_recovery_phrase(&fixture().to_uppercase()));
+        let numbered: Vec<String> = fixture().split(' ').enumerate().map(|(i, w)| format!("{}. {w},", i + 1)).collect();
         assert!(looks_like_recovery_phrase(&numbered.join("\n")));
-        assert!(looks_like_recovery_phrase(&format!("My seed:\n{PHRASE}\nthanks")));
+        assert!(looks_like_recovery_phrase(&format!("My seed:\n{}\nthanks", fixture())));
         // A wrong checksum or a mistyped last word still gives most of the phrase away.
-        assert!(looks_like_recovery_phrase(&PHRASE.replace("about", "abandon")));
-        assert_eq!(SignedMessage::check_before_signing(PHRASE), Err(Error::RecoveryPhrase));
+        assert!(looks_like_recovery_phrase(&fixture().replace("about", "abandon")));
+        assert_eq!(SignedMessage::check_before_signing(fixture()), Err(Error::RecoveryPhrase));
     }
 
     #[test]
     fn ordinary_messages_are_not_phrases() {
-        let eleven = PHRASE.rsplit_once(' ').unwrap().0;
+        let eleven = fixture().rsplit_once(' ').unwrap().0;
         assert!(!looks_like_recovery_phrase(eleven));
         // A word outside the list in the middle breaks the run.
-        assert!(!looks_like_recovery_phrase(&PHRASE.replacen("abandon", "zcash", 6)));
+        assert!(!looks_like_recovery_phrase(&fixture().replacen("abandon", "zcash", 6)));
         for message in [
             "I own this address.",
             "Бұл мекенжай менікі.\n\n这是我的地址 🙂",

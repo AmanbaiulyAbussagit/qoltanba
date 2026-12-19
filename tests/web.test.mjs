@@ -15,7 +15,7 @@ const check = await loadCheck();
 const signer = new DemoSigner();
 const phrase = demo_phrase();
 const vectorsText = await read("vectors/vectors.json");
-const { vectors, phrase: vectorPhrase } = JSON.parse(vectorsText);
+const { vectors } = JSON.parse(vectorsText);
 
 test("every vector gives the expected answer in WebAssembly", () => {
   for (const vector of vectors) {
@@ -60,7 +60,7 @@ test("the checker a signer hands out answers like a new one", () => {
 
 test("the demo signer refuses to sign a recovery phrase, and the page has words for it", () => {
   const address = demo_address(phrase, 0);
-  for (const message of [vectorPhrase, phrase, `my words:\n${phrase.split(" ").map((w, i) => `${i + 1}. ${w}`).join("\n")}`]) {
+  for (const message of [demo_phrase(), phrase, `my words:\n${phrase.split(" ").map((w, i) => `${i + 1}. ${w}`).join("\n")}`]) {
     assert.throws(() => signer.sign(phrase, address, message), (error) => {
       assert.equal(REASONS[error.message], "bad-phrase-message", error.message);
       return true;
@@ -69,7 +69,7 @@ test("the demo signer refuses to sign a recovery phrase, and the page has words 
   assert.ok(TEXTS["bad-phrase-message"]);
 });
 
-test("a text signed in WebAssembly passes the native program, if it is built", async (t) => {
+test("native CLI and WASM agree on site addresses and signed text when the CLI is built", async (t) => {
   const { existsSync } = await import("node:fs");
   const { execFileSync } = await import("node:child_process");
   const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
@@ -79,6 +79,10 @@ test("a text signed in WebAssembly passes the native program, if it is built", a
   if (!existsSync(binary)) return t.skip("target/release/qoltanba is not built: cargo build --release -p qoltanba-cli");
   const folder = mkdtempSync(`${tmpdir()}/qoltanba-`);
   try {
+    const derive = (args) => execFileSync(binary, ["address", "--phrase", "-", ...args], { input: phrase, encoding: "utf8" }).trim();
+    const current = derive(["--site", "forum.example"]);
+    assert.equal(current, demo_site_address(phrase, "forum.example"));
+    assert.notEqual(current, derive(["--site", "forum.example", "--site-version", "1"]));
     const message = "Қолтаңба \u202E001\u202C — WebAssembly → native";
     writeFileSync(`${folder}/signed.txt`, signer.sign(phrase, demo_address(phrase, 3), message));
     const shown = execFileSync(binary, ["verify", `${folder}/signed.txt`], { encoding: "utf8" });
@@ -116,7 +120,7 @@ test("a demo wallet signs and has another address on every site", () => {
   assert.equal(check(signer.sign(phrase, address, "сәлем")).message, "сәлем");
   assert.notEqual(demo_site_address(phrase, "a.example"), demo_site_address(phrase, "b.example"));
   assert.equal(demo_site_address(phrase, "a.example"), demo_site_address(phrase, "A.example"));
-  assert.throws(() => signer.sign(phrase, demo_address(vectorPhrase, 0), "hi"), /does not own/);
+  assert.throws(() => signer.sign(phrase, demo_address(demo_phrase(), 0), "hi"), /does not own/);
 });
 
 test("the pages have every text in three languages", async () => {
@@ -181,10 +185,11 @@ test("sign in: an expired text is refused", () => {
   assert.deepEqual(login.verify(late), { address });
 });
 
-test("sign in: an address of another network is refused", () => {
-  const { login } = site();
-  const mainnet = vectors.find((v) => v.network === "main").address;
-  refuses(login, signer.sign(vectorPhrase, mainnet, login.challenge().text), "network");
+test("sign in: a verified mainnet signature cannot open a testnet account", () => {
+  const proof = vectors.find((v) => v.valid && v.network === "main");
+  // Run the real checker and isolate network policy from domain and nonce parsing.
+  const { login } = site({ check: () => check(proof.signed_text) });
+  refuses(login, login.challenge().text, "network");
 });
 
 test("sign in: a changed text or another address is refused, and the text still works for its owner", () => {
@@ -198,12 +203,14 @@ test("sign in: a changed text or another address is refused, and the text still 
   assert.deepEqual(login.verify(signed), { address });
 });
 
-test("sign in: asking for texts without end does not fill the memory, and newer texts survive", () => {
-  const { login } = site();
+test("sign in: capacity never evicts a live challenge; expired slots can be reused", () => {
+  const { login, clock } = site({ capacity: 2 });
   const old = login.challenge().text;
-  for (let i = 0; i < 10_000; i += 1) login.challenge();
-  refuses(login, sign(old), "unknown");
-  assert.deepEqual(login.verify(sign(login.challenge().text)), { address });
+  login.challenge();
+  assert.throws(() => login.challenge(), { code: "busy" });
+  assert.deepEqual(login.verify(sign(old)), { address });
+  clock.time += 300_000;
+  assert.notEqual(login.challenge().text, old);
 });
 
 // ---- The example server ----
@@ -232,11 +239,16 @@ test("server: sign in, be recognised, sign out", async () => {
   const signed = sign(text);
   const response = await post("/api/login", signed);
   assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
   const cookie = response.headers.get("set-cookie");
   assert.match(cookie, /HttpOnly; SameSite=Strict/);
   const session = { cookie: cookie.split(";")[0] };
   const me = async () => (await fetch(`${origin}/api/me`, { headers: session })).json();
-  assert.deepEqual(await me(), { address, visits: 1 });
+  const account = await me();
+  assert.equal(account.address, address);
+  assert.equal(account.visits, 1);
+  assert.ok(account.expires > Date.now());
+  assert.match(cookie, /Max-Age=900/);
   assert.deepEqual(await (await post("/api/login", signed)).json(), { code: "used", message: "This text has been used already." });
   await post("/api/logout", undefined, session);
   assert.deepEqual(await me(), {});

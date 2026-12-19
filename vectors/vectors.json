@@ -1,12 +1,11 @@
 {
   "about": "Signed messages of Qoltanba version 1. An implementation must accept exactly the valid ones. See docs/spec.md.",
-  "phrase": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
-  "warning": "The phrase is public. Never send money to these addresses.",
+  "warning": "Public conformance data only. Never send money to these addresses.",
   "verifying_key": "f035f91ad99a60dd060a0a8735ed7bf6",
   "vectors": [
     {
       "name": "testnet",
-      "about": "The first address of the test phrase.",
+      "about": "The first test address.",
       "valid": true,
       "network": "test",
       "address": "utest1sncndplmjvr6mfwtlevyugt95ywzr46f8yesvyvjgzyq5zj2nel3u8whfcuccz37wz4jjkn5pgszsn74fjc9s2gkrqfjw6l6hsh42cfg",

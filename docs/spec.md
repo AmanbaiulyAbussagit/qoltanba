@@ -11,7 +11,7 @@ This document uses the notation of the [Zcash Protocol Specification](https://zi
 
 ## Motivation
 
-The owner of a transparent address can sign a message. [ZIP 304](https://zips.z.cash/zip-0304) gives the same ability to Sapling addresses. The Orchard receiver, which wallets use today and which Ironwood shares, has no such scheme.
+The owner of a transparent address can sign a message. The draft [ZIP 304](https://zips.z.cash/zip-0304) proposes this for Sapling addresses. The Orchard receiver, which wallets use today and which Ironwood shares, has no such scheme.
 
 A draft ZIP ([zcash/zips#1154](https://github.com/zcash/zips/pull/1154), December 2025 to January 2026) proposed to reuse the whole Orchard Action circuit for a "synthetic spend" with fixed inputs, about 5,120 bytes per signature. It was closed after a Zcash developer [explained](https://github.com/zcash/zips/pull/1154#issuecomment-3792902370) that the plan is a dedicated circuit made from the relevant part of the Orchard circuit.
 
@@ -133,7 +133,7 @@ Address: <unified address>
 - Between the marker and the empty line there are exactly the two lines shown. A verifier MUST refuse anything else.
 - The verifier ignores white space in the base64 text. It refuses other characters, missing padding and unused bits that are not zero.
 - Text before the first marker and after the last one is not part of the message. A program that shows the result MUST show the message it verified, not the text it was given.
-- A signer SHOULD refuse a message that looks like a recovery phrase: twelve or more words in a row from the BIP 39 English list, where numbers and punctuation between them do not count. The signed text is public. A verifier does not apply this rule (vector "recovery phrase as the message").
+- A signer SHOULD refuse a message that looks like a recovery phrase: twelve or more words in a row from the BIP 39 English list, where numbers and punctuation between them do not count. The signed text is public. A verifier does not apply this rule. Test the signing policy with a throwaway fixture generated at runtime; do not publish recovery words.
 - A program that shows a verified message SHOULD make visible the characters a reader does not see or that change the order of the text: control characters other than line feed and tab, bidirectional controls (U+202A–U+202E, U+2066–U+2069), zero width characters and the others listed in `text::is_hidden`. The signature covers them like any other character; a right-to-left override can make "pay 100" look like "pay 001" (vector "hidden characters").
 
 ## Signing in to a website
@@ -159,17 +159,24 @@ The server MUST
 - refuse texts for another domain or an expired one, and addresses of another network;
 - verify the signature before it marks the text as used. Otherwise a stranger who sees the nonce could use it up.
 
-The wallet SHOULD refuse when the first line names a site other than the one the user is on. This is what stops a fake site from passing on the text of a real one. `qoltanba sign --site HOST` does it.
+If an issued challenge is still live, capacity pressure MUST NOT revoke it. The local example refuses new challenges at capacity (HTTP 429), rechecks expiry after verification and uses a single synchronous verification path. Expiry is exclusive. A restart clears all state, including pending challenges. A distributed implementation needs atomic consumption in shared storage.
 
-### One address per site
+A client SHOULD compare the intended browser host with the host in the challenge. The demo worker checks the first line, `Domain` and `Network: test`. The CLI requires `--site HOST` for a recognized sign-in first line and compares that host case-insensitively. Check the actual origin independently; a copied challenge does not authenticate the website. Do not treat a signature as proof of user presence or phishing resistance.
 
-A wallet has 2^88 addresses, and without its viewing key nobody can tell that two of them belong together. The wallet uses the address with the diversifier index
+### Wallet policy: per-site addresses
 
-```
-LE32(BLAKE2b-32("QoltanbaSite___1", host))
-```
+The signature wire format remains version 1. The **wallet derivation** is separately versioned. For v2 (default), use the browser's ASCII `location.host`, including any non-default port. Supply IDNs as ASCII A-labels (`xn--…`), no scheme, path, query or credentials. The CLI expects this serialized value; it does not perform IDNA conversion. Trim surrounding whitespace and trailing periods from the complete input, then lowercase ASCII. Hash the resulting host without a terminating NUL:
 
-on each site. `host` is what the browser shows, in lowercase ASCII and without a dot at the end. International names are in their `xn--` form, and a port is included if it is not the usual one. It needs no storage, and two sites that compare their lists of users find no match. The IP address or anything the user types can still connect the accounts.
+| Wallet mode | BLAKE2b personalization (16 bytes) | Digest size | Interpretation |
+|---|---|---:|---|
+| v2 | `QoltanbaSite___2` | 11 bytes | Use all 11 bytes in order as the little-endian ZIP 32 diversifier index |
+| legacy v1 | `QoltanbaSite___1` | 4 bytes | Little-endian u32, zero-extended to 11 bytes |
+
+The digest size is a BLAKE2b parameter, **not** truncation of a longer digest. For `forum.example`, v2 index bytes are `22831e9e2866741aaadce6`; v1 is `2903597886` as a decimal integer.
+
+**Migration:** the same test wallet and host produce different accounts between versions. Use `--site HOST --site-version 1` explicitly to reach an existing v1 address. Do not silently fall back or assume that changing versions transfers an account. The browser demo always uses a fresh wallet and v2.
+
+This is a client convention. The verifier checks control of the supplied Orchard receiver and the signed text, not how a wallet chose the receiver. A different client can present a reused address. Collisions, IP addresses, timing, cookies, public messages and other identifiers can all connect accounts. See [the data flow and local server limits](privacy.md).
 
 ## Open questions
 

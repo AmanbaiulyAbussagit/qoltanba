@@ -10,11 +10,13 @@ let signedSeconds = 0;
 
 const t = translate(TEXTS, () => {
   // The suggested message follows the language until the visitor types their own.
-  if ($("message").value === suggested) $("message").value = suggested = TEXTS["message-default"][["en", "kk", "ru"].indexOf(document.documentElement.lang)];
+  if (!$("message").readOnly && $("message").value === suggested) $("message").value = suggested = TEXTS["message-default"][["en", "kk", "ru"].indexOf(document.documentElement.lang)];
   showAnswer();
   showWallet();
   showSignedIn();
 });
+// The static bundle can verify and sign offline, but does not include a login server.
+if (location.hostname === "127.0.0.1" && ["/", "/index.html"].includes(location.pathname)) $("try-login").hidden = false;
 const fill = (key, values) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, value), t(key));
 
 function element(tag, className = "", text = "") {
@@ -171,6 +173,7 @@ async function newWallet() {
   showWallet();
   $("wallet").hidden = false;
   $("signed-box").hidden = true;
+  $("output").textContent = "";
   $("new-wallet").hidden = true;
   run("prepare").catch(() => {}); // in the background, while the visitor types; `sign` reports a failure
 }
@@ -178,6 +181,7 @@ async function newWallet() {
 async function sign() {
   showSignError("");
   $("signed-box").hidden = true;
+  $("message").readOnly = true;
   $("another").disabled = true;
   const started = performance.now();
   const seconds = () => Math.floor((performance.now() - started) / 1000);
@@ -193,15 +197,18 @@ async function sign() {
     announce($("signed-in").textContent);
     run("prepare-check").catch(() => {}); // so that "Check it" answers at once
   } catch (error) {
+    if (error.message === "login-only") return showSignError("login-only");
     const reason = REASONS[error.message];
     showSignError(reason === "bad-format" ? "sign-failed" : reason === "bad-phrase-message" ? reason : "bad-library");
   } finally {
     clearInterval(timer);
     $("sign-progress").hidden = true;
+    $("message").readOnly = false;
     $("another").disabled = false;
   }
 }
 
+$("message").oninput = () => { $("signed-box").hidden = true; showSignError(""); };
 $("check").onclick = check;
 $("signed").oninput = () => setSigned($("signed").value);
 // The first check builds a key for about two seconds: start it once the visitor shows interest.

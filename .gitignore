@@ -4,6 +4,15 @@ node_modules/
 phrase*.txt
 *.phrase
 .env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
 CLAUDE.md
 login*.txt
 signed*.txt
+
+# Keep the submission video and captions local.
+/docs/*.mp4
+/docs/*.srt

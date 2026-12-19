@@ -1,72 +1,132 @@
-import { $, busy, run, translate } from "/common.mjs";
+import { $, forgetWallet, run, translate } from "/common.mjs";
 import { TEXTS } from "./texts.mjs";
 
-let error = "";
-const t = translate(TEXTS, () => showError(error));
+let error = "", notice = "", pending = "", retry, expires = 0, hasWallet = false;
+let t;
+t = translate(TEXTS, () => { if (t) render(); });
+// Remove data from older releases without ever reading it.
+try { sessionStorage.removeItem("demo-wallet"); } catch { /* storage may be disabled */ }
 
-function showError(code) {
-  error = code;
-  $("error").textContent = code ? t(`e-${code}` in TEXTS ? `e-${code}` : "e-other") : "";
+function updateTime() {
+  const left = Math.max(0, Math.ceil((expires - Date.now()) / 1000));
+  const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  $("countdown").textContent = left ? t("remaining").replace("{time}", time) : t("e-expired");
+  $("demo").disabled = !!pending || !left;
+  $("login").disabled = !!pending || !left || !$("signed").value.trim();
 }
 
-async function call(path, body) {
-  const response = await fetch(path, { method: "POST", body }).catch(() => null);
+function render() {
+  $("loading").hidden = pending !== "loading";
+  $("feedback").hidden = !error;
+  $("error").textContent = error ? t(`e-${error}` in TEXTS ? `e-${error}` : "e-other") : "";
+  $("notice").textContent = notice ? t(notice) : "";
+  $("retry").hidden = !retry;
+  $("forget").hidden = !hasWallet || !$("in").hidden;
+  for (const button of document.querySelectorAll("main button")) {
+    button.disabled = !!pending;
+    button.textContent = t(button.dataset.t);
+  }
+  if (pending === "signing") $("demo").textContent = t(pending);
+  if (pending === "logging") $("login").textContent = t(pending);
+  $("signed").readOnly = !!pending;
+  updateTime();
+}
+
+async function request(action, body) {
+  const response = await fetch(`/api/${action}`, {
+    method: action === "me" ? "GET" : "POST", body, cache: "no-store", signal: AbortSignal.timeout(15000),
+  }).catch(() => null);
   const data = await response?.json().catch(() => null);
-  if (!response?.ok || !data) throw new Error(data?.code ?? "other");
+  if (!response?.ok || !data || typeof data !== "object" || Array.isArray(data)) throw new Error(data?.code || "other");
+  if (action === "login" || (action === "me" && Object.keys(data).length)) {
+    if (!data.address || typeof data.address !== "string" || !Number.isSafeInteger(data.visits) || !Number.isFinite(data.expires)) throw new Error("other");
+  }
   return data;
 }
 
-function show(account) {
-  $("in").hidden = !account.address;
-  $("out").hidden = Boolean(account.address);
-  $("replay").hidden = !$("signed").value;
-  $("address").textContent = account.address ?? "";
-  $("visits").textContent = account.visits ?? "";
-}
-
-async function challenge() {
-  showError("");
-  try {
-    const { text } = await call("/api/challenge");
-    $("text").textContent = text;
-    URL.revokeObjectURL($("save").href);
-    $("save").href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-    $("signed").value = "";
-  } catch (e) {
-    showError(e.message);
+async function perform(label, task, recovery) {
+  if (pending) return;
+  pending = label;
+  error = notice = "";
+  retry = undefined;
+  render();
+  try { await task(); }
+  catch (e) {
+    error = label === "logout" ? "logout" : e.message || "other";
+    retry = recovery;
+  } finally {
+    pending = "";
+    render();
+    if (error) $("feedback").scrollIntoView({ block: "center" });
   }
 }
 
-/** The demo wallet stays for the life of the tab, so that a second visit finds the same account. */
-async function demoWallet() {
-  const wallet = await run("wallet", { phrase: sessionStorage.getItem("demo-wallet") ?? undefined, site: location.host });
-  sessionStorage.setItem("demo-wallet", wallet.phrase);
-  return wallet;
+let expiration;
+function show(account) {
+  clearTimeout(expiration);
+  $("in").hidden = !account.address;
+  $("out").hidden = Boolean(account.address);
+  $("address").textContent = account.address ?? "";
+  $("visits").textContent = account.visits ?? "";
+  $("replay").hidden = !$("signed").value;
+  if (account.address) {
+    expiration = setTimeout(refresh, Math.max(1000, account.expires - Date.now() + 100));
+    $("in").scrollIntoView({ block: "center" });
+  }
 }
 
-$("again").onclick = challenge;
-$("demo").onclick = () =>
-  busy($("demo"), t("signing"), async () => {
-    showError("");
-    const message = $("text").textContent;
-    $("signed").value = await run("sign", { ...(await demoWallet()), message });
-    $("login").scrollIntoView({ block: "center" });
-    $("login").focus();
-  }).catch(() => showError("other"));
-$("login").onclick = () =>
-  busy($("login"), t("logging"), async () => {
-    showError("");
-    show(await call("/api/login", $("signed").value));
-  }).catch((e) => showError(e.message));
-$("logout").onclick = async () => {
-  await call("/api/logout");
-  show({});
-  await challenge();
-};
-// A thief who copied the signature would do exactly this.
-$("replay").onclick = () => call("/api/login", $("signed").value).then(show, (e) => showError(e.message));
+async function challenge() {
+  expires = 0;
+  $("signed").value = $("text").textContent = "";
+  if ($("save").href) URL.revokeObjectURL($("save").href);
+  $("save").removeAttribute("href");
+  const data = await request("challenge");
+  if (!data.text || typeof data.text !== "string" || !Number.isFinite(data.expires)) throw new Error("other");
+  expires = data.expires;
+  $("text").textContent = data.text;
+  $("save").href = URL.createObjectURL(new Blob([data.text], { type: "text/plain" }));
+}
 
-$("command").textContent = `qoltanba sign --phrase phrase.txt --site ${location.host} --message-file login.txt --out signed.txt`;
-show(await (await fetch("/api/me")).json());
-if ($("in").hidden) await challenge();
-run("prepare").catch(() => {});
+function refresh() {
+  if (pending) { expiration = setTimeout(refresh, 1000); return; }
+  $("out").hidden = $("in").hidden = true;
+  return perform("loading", async () => {
+    const account = await request("me");
+    show(account);
+    if (!account.address) await challenge();
+  }, refresh);
+}
+
+$("retry").onclick = () => retry?.();
+$("again").onclick = () => perform("loading", challenge, refresh);
+$("signed").oninput = updateTime;
+$("demo").onclick = () => perform("signing", async () => {
+  hasWallet = true;
+  try { $("signed").value = await run("login", { message: $("text").textContent }); }
+  catch (e) { throw new Error(e.message === "domain" ? "domain" : "wallet"); }
+  $("login").scrollIntoView({ block: "center" });
+});
+$("login").onclick = () => perform("logging", async () => show(await request("login", $("signed").value)), refresh);
+$("replay").onclick = () => perform("replay", async () => show(await request("login", $("signed").value)));
+async function logout() {
+  let signedOut = false;
+  await perform("logout", async () => {
+    await request("logout");
+    show({});
+    window.scrollTo(0, 0);
+    signedOut = true;
+  }, logout);
+  if (signedOut) await perform("loading", challenge, refresh);
+}
+$("logout").onclick = logout;
+$("forget").onclick = () => {
+  forgetWallet();
+  hasWallet = false;
+  $("signed").value = "";
+  notice = "forgotten";
+  render();
+};
+$("command").textContent = `qoltanba sign --phrase phrase.txt --site ${location.host} --message-file login.txt --out signed-login.txt`;
+setInterval(updateTime, 1000);
+window.addEventListener("pageshow", (event) => { if (event.persisted) refresh(); });
+await refresh();

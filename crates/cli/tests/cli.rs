@@ -8,9 +8,13 @@ use std::{
 };
 
 const BIN: &str = env!("CARGO_BIN_EXE_qoltanba");
-// The public test phrase of vectors/vectors.json. Never send money to it.
-const PHRASE: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon \
-                      abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art";
+// Published BIP-39 conformance input, derived only during tests.
+fn fixture() -> &'static str {
+    static VALUE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        bip0039::Mnemonic::<bip0039::English>::from_entropy(&[0; 32]).unwrap().phrase().to_owned()
+    });
+    VALUE.as_str()
+}
 const ADDRESS: &str = "utest1sncndplmjvr6mfwtlevyugt95ywzr46f8yesvyvjgzyq5zj2nel3u8whfcuccz37wz4jjkn5pgszsn74fjc9s2gk\
                        rqfjw6l6hsh42cfg";
 
@@ -48,7 +52,7 @@ fn folder(name: &str) -> PathBuf {
 
 fn phrase_file(folder: &Path) -> String {
     let path = folder.join("phrase.txt");
-    std::fs::write(&path, format!("{PHRASE}\n")).unwrap();
+    std::fs::write(&path, format!("{}\n", fixture())).unwrap();
     path.to_str().unwrap().to_owned()
 }
 
@@ -63,12 +67,12 @@ fn the_phrase_comes_from_a_file_in_any_windows_encoding_or_from_standard_input()
     let folder = folder("sources");
     let utf8 = phrase_file(&folder);
     let utf16 = folder.join("phrase-utf16.txt");
-    let bytes: Vec<u8> = [0xff, 0xfe].into_iter().chain(PHRASE.encode_utf16().flat_map(u16::to_le_bytes)).collect();
+    let bytes: Vec<u8> = [0xff, 0xfe].into_iter().chain(fixture().encode_utf16().flat_map(u16::to_le_bytes)).collect();
     std::fs::write(&utf16, bytes).unwrap();
     for output in [
         run(&["address", "--phrase", &utf8], None),
         run(&["address", "--phrase", utf16.to_str().unwrap()], None),
-        run(&["address", "--phrase", "-"], Some(PHRASE.as_bytes())),
+        run(&["address", "--phrase", "-"], Some(fixture().as_bytes())),
     ] {
         assert_eq!(code(&output), 0, "{}", stderr(&output));
         assert_eq!(stdout(&output), format!("{ADDRESS}\n"));
@@ -78,7 +82,7 @@ fn the_phrase_comes_from_a_file_in_any_windows_encoding_or_from_standard_input()
 
 #[test]
 fn the_phrase_itself_is_refused_as_an_argument_and_never_repeated() {
-    for value in [PHRASE, "abandon art"] {
+    for value in [fixture(), "abandon art"] {
         let output = run(&["address", "--phrase", value], None);
         assert_eq!(code(&output), 2);
         assert!(stderr(&output).contains("not the phrase itself"), "{}", stderr(&output));
@@ -95,19 +99,19 @@ fn errors_about_the_phrase_file_do_not_repeat_its_name_or_content() {
     assert!(!stderr(&missing).contains("secret-name-1234"));
 
     let large = folder.join("large.txt");
-    std::fs::write(&large, format!("{PHRASE}\n").repeat(30)).unwrap();
+    std::fs::write(&large, format!("{}\n", fixture()).repeat(30)).unwrap();
     let output = run(&["address", "--phrase", large.to_str().unwrap()], None);
     assert_eq!(code(&output), 1);
     assert!(stderr(&output).contains("larger than a recovery phrase"));
 
     let wrong = folder.join("wrong.txt");
-    std::fs::write(&wrong, PHRASE.replace("art", "zcash")).unwrap();
+    std::fs::write(&wrong, fixture().replace("art", "zcash")).unwrap();
     let output = run(&["address", "--phrase", wrong.to_str().unwrap()], None);
     assert_eq!(code(&output), 1);
     assert_eq!(stderr(&output).trim_end().lines().last(), Some("the recovery phrase is not valid"));
     assert!(!stderr(&output).contains("abandon"));
 
-    let output = run(&["address", "--phrase", "-"], Some(format!("{PHRASE}\n").repeat(30).as_bytes()));
+    let output = run(&["address", "--phrase", "-"], Some(format!("{}\n", fixture()).repeat(30).as_bytes()));
     assert_eq!(code(&output), 1);
     assert!(!stderr(&output).contains("abandon"));
 }
@@ -179,14 +183,14 @@ fn sign_then_verify_and_files_are_never_overwritten() {
 fn a_recovery_phrase_is_never_signed() {
     let folder = folder("no-phrase-messages");
     let phrase = phrase_file(&folder);
-    let output = run(&["sign", "--phrase", &phrase, "--message", PHRASE], None);
+    let output = run(&["sign", "--phrase", &phrase, "--message", fixture()], None);
     assert_eq!(code(&output), 1);
     assert!(stderr(&output).contains("looks like a recovery phrase"));
     assert!(!stderr(&output).contains("abandon") && stdout(&output).is_empty());
 
     // The same through a file, and the phrase file itself as the message under another name.
     let copy = folder.join("notes.txt");
-    std::fs::write(&copy, format!("my words:\n{PHRASE}\n")).unwrap();
+    std::fs::write(&copy, format!("my words:\n{}\n", fixture())).unwrap();
     let output = run(&["sign", "--phrase", &phrase, "--message-file", copy.to_str().unwrap()], None);
     assert_eq!(code(&output), 1);
     assert!(!stderr(&output).contains("abandon") && stdout(&output).is_empty());
@@ -253,4 +257,22 @@ fn verify_agrees_with_every_vector_and_reveals_hidden_characters() {
             assert_eq!(stderr(&output).trim_end(), format!("INVALID  {}", vector["error"].as_str().unwrap()), "{name}");
         }
     }
+}
+
+#[test]
+fn site_versions_recover_old_accounts_and_login_requires_an_explicit_site() {
+    let addr = |extra: &[&str]| {
+        let result = run(&[&["address", "--phrase", "-"][..], extra].concat(), Some(fixture().as_bytes()));
+        assert_eq!(code(&result), 0);
+        stdout(&result)
+    };
+    let current = addr(&["--site", "forum.example"]);
+    let old = addr(&["--site", "forum.example", "--site-version", "1"]);
+    assert_ne!(current, old);
+    assert_eq!(current, addr(&["--site", "Forum.Example", "--site-version", "2"]));
+    assert_eq!(old, addr(&["--index", "2903597886"]));
+    let text = "forum.example wants you to sign in with your Zcash address.\n\nNonce: 1";
+    let result = run(&["sign", "--message", text], None);
+    assert_eq!(code(&result), 2);
+    assert!(stderr(&result).contains("requires --site"));
 }

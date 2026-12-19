@@ -22,12 +22,13 @@ Sign messages with a shielded Zcash address. Experimental, not audited.
   qoltanba new [--out FILE]
       Create a throwaway test wallet and write its recovery phrase.
 
-  qoltanba address [--phrase FILE] [--index N | --site HOST] [--network main|test|regtest] [--account N]
+  qoltanba address [--phrase FILE] [--index N | --site HOST [--site-version 1|2]] [--network main|test|regtest] [--account N]
       Show an address of the wallet. --site gives the wallet's own address for one website.
 
   qoltanba sign [--phrase FILE] (--message TEXT | --message-file FILE) [--out FILE]
-                [--address ADDRESS | --index N | --site HOST] [--network main|test|regtest] [--account N]
-      Sign a message. With --site, a text that signs in to any other website is refused.
+                [--address ADDRESS | --index N | --site HOST [--site-version 1|2]] [--network main|test|regtest] [--account N]
+      Sign-in messages require --site matching the first line. Check the host yourself.
+      Site addresses default to v2. Use --site-version 1 only to recover a legacy account.
 
   qoltanba verify FILE
       Check a signed message.
@@ -44,8 +45,11 @@ Exit codes: 0 done or VALID, 1 failed or INVALID, 2 a mistake in the command lin
 /// What each command accepts. A misspelled option must not be ignored.
 const OPTIONS: [(&str, &[&str]); 4] = [
     ("new", &["out"]),
-    ("address", &["phrase", "index", "site", "network", "account"]),
-    ("sign", &["phrase", "message", "message-file", "out", "address", "index", "site", "network", "account"]),
+    ("address", &["phrase", "index", "site", "site-version", "network", "account"]),
+    (
+        "sign",
+        &["phrase", "message", "message-file", "out", "address", "index", "site", "site-version", "network", "account"],
+    ),
     ("verify", &[]),
 ];
 
@@ -189,9 +193,19 @@ fn run() -> Result<(), Failure> {
     if account >= 1 << 31 {
         return Err(usage(format!("--account: {}", qoltanba::Error::Account)));
     }
-    let index = match options.get("site") {
-        Some(host) => site::address_index(host),
-        None => number("index")?,
+    let index = match (options.get("site"), options.get("site-version").map(String::as_str)) {
+        (Some(host), _)
+            if host.is_empty()
+                || !host.is_ascii()
+                || host.contains(['/', '@', '?', '#', '\\'])
+                || host.contains(char::is_whitespace) =>
+        {
+            return Err(usage("--site requires a browser host, not a URL"));
+        }
+        (Some(host), Some("1")) => site::address_index(host).into(),
+        (Some(host), Some("2") | None) => site::site_index(host),
+        (None, None) => number("index")?.into(),
+        _ => return Err(usage("--site-version requires --site and must be 1 or 2")),
     };
     let phrase_option = options.get("phrase").map(String::as_str);
     if phrase_option == Some("-") && options.get("message-file").map(String::as_str) == Some("-") {
@@ -228,7 +242,7 @@ fn run() -> Result<(), Failure> {
             eprintln!("This is a test wallet. Anyone who sees the phrase can use it: do not send real money.");
         }
         "address" => {
-            let address = wallet(network)?.address(network, index);
+            let address = wallet(network)?.address_at(network, index);
             emit(&format!("{address}\n"))?;
         }
         "sign" => {
@@ -261,7 +275,8 @@ fn run() -> Result<(), Failure> {
                         text::reveal(host)
                     )));
                 }
-                (Some(asks), _) => eprintln!("This text signs you in to {}.", text::reveal(asks)),
+                (Some(_), None) => return Err(usage("signing a login requires --site HOST; check the host yourself")),
+                (Some(asks), Some(_)) => eprintln!("This text signs you in to {}.", text::reveal(asks)),
                 _ => {}
             }
             let (wallet, address) = match options.get("address") {
@@ -277,7 +292,7 @@ fn run() -> Result<(), Failure> {
                 }
                 None => {
                     let wallet = wallet(network)?;
-                    let address = SignedAddress::parse(&wallet.address(network, index)).map_err(failed)?;
+                    let address = SignedAddress::parse(&wallet.address_at(network, index)).map_err(failed)?;
                     (wallet, address)
                 }
             };
@@ -291,7 +306,7 @@ fn run() -> Result<(), Failure> {
             let address = SignedAddress::parse(&signed.address).map_err(invalid)?;
             Verifier::new().verify(&address, signed.message.as_bytes(), &signed.signature).map_err(invalid)?;
             let mut report = format!(
-                "VALID  the owner of this address signed the message\naddress: {} ({})\n",
+                "VALID  signature verified for the Orchard receiver\naddress: {} ({})\n",
                 address.text,
                 address.network_name()
             );

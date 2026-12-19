@@ -92,8 +92,10 @@ pub fn demo_address(phrase: &str, index: u32) -> Result<String, JsError> {
     Ok(Wallet::from_phrase(phrase, NetworkType::Test, 0).map_err(error)?.address(NetworkType::Test, index))
 }
 
-/// The demo wallet's own address for one site, so that two sites cannot tell they have the same visitor.
+/// Site-specific v2 address. Reuse and metadata can still link accounts.
 #[wasm_bindgen]
 pub fn demo_site_address(phrase: &str, site: &str) -> Result<String, JsError> {
-    demo_address(phrase, qoltanba::site::address_index(site))
+    Ok(Wallet::from_phrase(phrase, NetworkType::Test, 0)
+        .map_err(error)?
+        .address_at(NetworkType::Test, qoltanba::site::site_index(site)))
 }

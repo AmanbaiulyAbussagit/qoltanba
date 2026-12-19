@@ -1,5 +1,5 @@
 // "Sign in with Zcash" for a server: issue a text, check the signed text, name the account.
-// No dependencies and no framework. Copy this file into your project and give it a `check` function.
+// Local example only. Verification is synchronous; multiple servers would need atomic shared state.
 import { randomBytes } from "node:crypto";
 
 export class LoginError extends Error {
@@ -18,22 +18,26 @@ const line = (text, name) => new RegExp(`^${name}: (.+)$`, "m").exec(text)?.[1];
  * check    (signedText) => { address, network, message }, throws if the signature is not valid
  * minutes  how long a text can be used
  */
-export function createLogin({ domain, network, check, minutes = 5, now = Date.now }) {
+export function createLogin({ domain, network, check, minutes = 5, now = Date.now, capacity = MAX_WAITING }) {
   /** nonce -> { text, expires, used } */
   const issued = new Map();
 
-  const forgetOld = () => {
-    for (const [nonce, { expires }] of issued) if (expires <= now() - minutes * 60_000) issued.delete(nonce);
-    // Somebody may ask for texts without end: the oldest ones go first.
-    while (issued.size >= MAX_WAITING) issued.delete(issued.keys().next().value);
-  };
+  function cleanup() {
+    const time = now();
+    for (const [key, entry] of issued) if (entry.expires <= time) issued.delete(key);
+  }
 
   return {
+    cleanup,
     /** A new text to sign. It works once, for this site, for a few minutes. */
     challenge() {
-      forgetOld();
-      const nonce = randomBytes(16).toString("base64url");
       const start = now();
+      if (issued.size >= capacity) {
+        cleanup();
+        // Never revoke a live challenge to make room for a new one.
+        if (issued.size >= capacity) throw new LoginError("busy", "Challenge limit reached.");
+      }
+      const nonce = randomBytes(16).toString("base64url");
       const expires = start + minutes * 60_000;
       const text = [
         `${domain} wants you to sign in with your Zcash address.`,
@@ -69,6 +73,7 @@ export function createLogin({ domain, network, check, minutes = 5, now = Date.no
       }
       if (signed.network !== network) throw new LoginError("network", "The address belongs to another network.");
       if (signed.message !== entry.text) throw new LoginError("changed", "This is not the text the site issued.");
+      if (now() >= entry.expires) throw new LoginError("expired", "The text has expired.");
       entry.used = true;
       return { address: signed.address };
     },

@@ -1,10 +1,10 @@
 // node examples/login/server.mjs
 // Serves the signature page at / and the sign-in example at /login/, on this computer only.
-import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createState, SESSION_SECONDS } from "./state.mjs";
 import { createLogin, LoginError } from "./login.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -25,49 +25,58 @@ export async function loadCheck() {
   const library = await import(pathToFileURL(join(WEB, "pkg/qoltanba_wasm.js")).href);
   await library.default({ module_or_path: await readFile(join(WEB, "pkg/qoltanba_wasm_bg.wasm")) });
   const checker = new library.Checker();
-  return (text) => checker.check(text);
+  return (text) => {
+    const result = checker.check(text);
+    try {
+      const { address, network, message, unproven, hidden } = result;
+      return { address, network, message, unproven, hidden };
+    } finally {
+      result.free();
+    }
+  };
 }
 
 async function body(request) {
-  let text = "";
-  for await (const part of request.setEncoding("utf8")) {
-    text += part;
-    if (text.length > MAX_BODY) throw new LoginError("size", "The text is too long.");
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of request) {
+    bytes += chunk.length;
+    if (bytes > MAX_BODY) throw new LoginError("size", "The text is too long.");
+    chunks.push(chunk);
   }
-  return text;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+  } catch {
+    throw new LoginError("signature", "Expected UTF-8 text.");
+  }
 }
 
-export function createApp({ domain, login }) {
+export function createApp({ domain, login, state = createState() }) {
   const origin = `http://${domain}`;
-  /** session id -> address. A real site keeps these in its database and lets them expire. */
-  const sessions = new Map();
-  /** address -> number of visits: the whole "user table". */
-  const visits = new Map();
-
   const sessionOf = (request) => /(?:^|;\s*)session=([\w-]{43})(?:;|$)/.exec(request.headers.cookie ?? "")?.[1];
-  const account = (address) => (address ? { address, visits: visits.get(address) } : {});
 
   const api = {
-    "GET /api/me": (request) => ({ data: account(sessions.get(sessionOf(request))) }),
-    "POST /api/challenge": () => ({ data: login.challenge() }),
+    "GET /api/me": (request) => ({ data: state.account(sessionOf(request)) }),
+    "POST /api/challenge": () => {
+      state.admit();
+      return { data: login.challenge() };
+    },
     "POST /api/login": async (request) => {
-      const { address } = login.verify(await body(request));
-      const id = randomBytes(32).toString("base64url");
-      sessions.set(id, address);
-      visits.set(address, (visits.get(address) ?? 0) + 1);
-      // A site on the internet uses https and adds "; Secure".
-      return { data: account(address), cookie: `session=${id}; HttpOnly; SameSite=Strict; Path=/` };
+      state.admit();
+      const text = await body(request);
+      const { id, data } = state.signIn(sessionOf(request), () => login.verify(text));
+      return { data, cookie: `session=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_SECONDS}` };
     },
     "POST /api/logout": (request) => {
-      sessions.delete(sessionOf(request));
+      state.logout(sessionOf(request));
       return { data: {}, cookie: "session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0" };
     },
   };
 
-  return createServer(async (request, response) => {
+  const server = createServer(async (request, response) => {
     const answer = (status, type, content, headers = {}) =>
       response
-        .writeHead(status, { "content-type": type, "x-content-type-options": "nosniff", "cache-control": "no-cache", ...headers })
+        .writeHead(status, { "content-type": type, "x-content-type-options": "nosniff", "cache-control": "no-store", "x-frame-options": "DENY", "referrer-policy": "no-referrer", ...headers })
         .end(content);
     const json = (status, data, headers) => answer(status, "application/json", JSON.stringify(data), headers);
     try {
@@ -88,12 +97,17 @@ export function createApp({ domain, login }) {
       if (!file.startsWith(folder + sep) || !TYPES[extname(file)]) return answer(404, "text/plain", "Not found\n");
       return answer(200, TYPES[extname(file)], await readFile(file));
     } catch (error) {
-      if (error instanceof LoginError) return json(400, { code: error.code, message: error.message });
+      if (error instanceof LoginError) return json(error.code === "busy" ? 429 : 400, { code: error.code, message: error.message });
       if (error.code === "ENOENT" || error instanceof URIError) return answer(404, "text/plain", "Not found\n");
-      console.error(error);
+      console.error("Login server: request failed");
       return answer(500, "text/plain", "Server error\n");
     }
   });
+  // Drop stale records even when the demo has been left idle.
+  const timer = setInterval(() => { state.cleanup(); login.cleanup(); }, 60_000);
+  timer.unref();
+  server.once("close", () => clearInterval(timer));
+  return server;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

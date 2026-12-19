@@ -1,163 +1,128 @@
-# Қолтаңба (Qoltanba): sign with a shielded Zcash address
+# Қолтаңба · Qoltanba
 
-Zcash Build Weekend Kazakhstan, December 2026. Category: **Identity, Access & Communication**. "Қолтаңба" is Kazakh for "signature".
+**Prove control of an Orchard receiver without sending ZEC or sharing a viewing key.** Sign a message, verify it offline, or use a one-time challenge to sign in to a local website.
 
-Prove that a shielded address is yours, or sign in to a website with it. You make no payment and reveal no key, balance or history. Anyone can check the signature in a second.
+Zcash Build Weekend Kazakhstan 2026 · **Identity, Access & Communication** · English / Қазақша / Русский
 
-<img src="docs/page.png" width="520" alt="The page has checked a signed text: valid, with the message and the address">
+[Browser walkthrough](#browser-walkthrough) · [Specification](docs/spec.md) · [Privacy and trust boundaries](docs/privacy.md)
 
-## 1. Team
+> **Experimental, not audited.** Use disposable test wallets only. Never type a recovery phrase into a website. The signature exposes the address and message. It does not prove a person's identity, balance or control of other receivers.
 
-- Name: _to be filled in before submission_
-- Role: _to be filled in before submission_
-
-## 2. Project Description
-
-**The problem.** With a transparent Zcash address you can sign a message and show that the address is yours. With a modern shielded address (Orchard, Ironwood) you cannot: the standard, [ZIP 304](https://zips.z.cash/zip-0304), covers only the older Sapling addresses. People who need to prove an address today have to send a payment, use a transparent address, or hand over a viewing key and with it their history.
-
-**Who it is for.**
-
-- Someone who has to show a counterparty or an exchange that a withdrawal address is theirs.
-- Websites that want accounts without passwords, email addresses or phone numbers.
-- Wallet developers: the core is a library, with a specification and test vectors.
-
-**How it works.** The signer creates a zero-knowledge proof of one sentence: "I know the keys behind this address, and this one-time key comes from them." Then the one-time key signs the message together with the whole address. The checker learns the address and the message, and nothing else.
-
-In this repository:
-
-| Folder | What |
-|---|---|
-| `crates/core` | the library: circuit, signing, checking, text format |
-| `crates/cli` | the `qoltanba` program |
-| `crates/wasm`, `web/` | the same library in a browser, and a page in English, Kazakh and Russian |
-| `examples/login` | "Sign in with Zcash": a small server without dependencies |
-| `docs/spec.md` | the protocol, written so that others can implement it |
-| `vectors/vectors.json` | 19 signed texts, valid and corrupted, to compare implementations |
-
-## 3. Zcash Integration
-
-**What it adds to Zcash:** message signatures for the Orchard receiver of unified addresses. A draft standard for this ([zcash/zips#1154](https://github.com/zcash/zips/pull/1154)) was closed in January 2026, because the plan is a dedicated circuit made from the relevant part of the Orchard circuit. This project is an independent prototype of exactly that, working from end to end. It is not the official scheme.
-
-**What it uses:** the official `orchard` 0.16.0, `halo2_proofs` and `halo2_gadgets` crates, RedPallas signatures, ZIP 32 key derivation and ZIP 316 unified addresses. Every gadget of the circuit comes unchanged from these crates.
-
-| Information | Who can see it |
-|---|---|
-| Recovery phrase, spending and viewing keys | Nobody. They stay in the program |
-| Balance and payment history | Nobody. They are not part of a signature |
-| The address and the message | Everyone who is shown the signature |
-| That two signatures come from the same wallet | Nobody, if the addresses are different |
-
-**One address per site.** The sign-in derives a separate address of your wallet for every website. Two sites that compare their user lists cannot find the same person that way.
-
-## 4. Installation
-
-**Prerequisites:** [Git](https://git-scm.com) and [Node.js 22](https://nodejs.org) or later for the page and the sign-in example. For the command-line program also [Rust](https://rustup.rs) 1.100, the version we used. On Windows Rust needs the Visual Studio Build Tools, or the `x86_64-pc-windows-gnu` toolchain with `dlltool` and `as` in the PATH.
-
-**Dependencies:** none for the page and the sign-in example, the WebAssembly file is in the repository. Cargo downloads those of the program.
-
-**Installation steps:**
-
-```
-git clone REPOSITORY_URL qoltanba
+```sh
+git clone https://github.com/AmanbaiulyAbussagit/qoltanba.git
 cd qoltanba
-```
-
-Only for the command-line program:
-
-```
-cargo build --release --locked
-```
-
-The program is then `target/release/qoltanba`. It is one file and can be copied anywhere.
-
-To build the WebAssembly file yourself as well, with [`wasm-bindgen`](https://github.com/wasm-bindgen/wasm-bindgen/releases/tag/0.2.130) 0.2.130:
-
-```
-rustup target add wasm32-unknown-unknown
-cargo build --release --locked --target wasm32-unknown-unknown -p qoltanba-wasm
-wasm-bindgen --target web --out-dir web/pkg target/wasm32-unknown-unknown/release/qoltanba_wasm.wasm
-```
-
-## 5. Running the Project
-
-**Configuration:** none. No internet connection and no coins are needed.
-
-### The page and the sign-in
-
-```
 node examples/login/server.mjs
 ```
 
-- http://127.0.0.1:8787/ : press **Insert an example**, then **Change one letter**. Below, create a test wallet and sign your own message.
-- http://127.0.0.1:8787/login/ : press **Sign with the test wallet**, then **Sign in**. Then try **Send the same signature again**: the server refuses.
+Open **[the signature page](http://127.0.0.1:8787/)** or **[the sign-in demo](http://127.0.0.1:8787/login/)**. Node.js 22+ is sufficient; no `npm install`, blockchain node, API credentials or coins required. The browser uses the included WebAssembly build. The server listens only on the loopback interface.
 
-Signing in the browser takes about 7 seconds on our desktop PC, checking 0.3 seconds. Set the variable `PORT` if 8787 is taken.
+<img src="docs/page.png" width="520" alt="A newly signed Zcash Build Weekend message verified in the local browser demo">
 
-### The command line
+## 1. Team
 
-Run these in the main folder, in PowerShell or in a Linux or macOS terminal:
+**Qoltanba** (“signature” in Kazakh) · This version is maintained by [@AmanbaiulyAbussagit](https://github.com/AmanbaiulyAbussagit) and is based on [SteplerThePartisan/qoltanba](https://github.com/SteplerThePartisan/qoltanba/tree/00e4168dab3dcd770f413c22503e511a834339b1). Project work includes the Rust library and CLI, web experience, sign-in example, tests and specification. See [project history](https://github.com/AmanbaiulyAbussagit/qoltanba/commits/main/) and the AI disclosure below.
 
+## 2. Project description
+
+A service may need evidence that someone controls the Orchard receiver of a withdrawal address, not visibility into their transaction history. Qoltanba lets a user sign a specific message instead of making a payment. A relying party can issue a short-lived challenge and verify the reply without connecting to the chain. Wallet developers can reproduce the protocol from the Rust code, specification and test vectors.
+
+| Start here | What it does |
+|---|---|
+| [`crates/core`](crates/core) | Circuit, signing, verification, text encoding and site index derivation |
+| [`crates/cli`](crates/cli) | Local test wallet and message tools |
+| [`crates/wasm`](crates/wasm) · [`web`](web) | Rust bindings and three-language interface with a dedicated worker |
+| [`examples/login`](examples/login) | Local challenge, session and replay demonstration using Node built-ins |
+| [`vectors`](vectors) | 19 primary and 15 edge vectors with expected outcomes |
+
+## 3. Zcash integration
+
+[ZIP 304](https://zips.z.cash/zip-0304) is a Sapling draft. The discussion of [Orchard address signatures](https://github.com/zcash/zips/pull/1154#issuecomment-3792902370) motivated this **independent prototype**, not an assigned ZIP, network upgrade or official wallet feature.
+
+The signer uses `orchard` 0.16.0, [ZIP 32](https://zips.z.cash/zip-0032), [ZIP 316](https://zips.z.cash/zip-0316), a dedicated Halo 2 circuit and RedPallas. A proof binds a randomized signing key to the Orchard receiver. The signature binds the signed message, complete encoded address and proof. The 4,384-byte binary payload includes a 4,288-byte proof. Only the Orchard receiver is proven, even when the address includes other receivers.
+
+- The verifier receives **public text and an address**. No spending key, viewing key, balance or transaction history is required. Never sign secrets.
+- The login client derives an address for the browser host. **This is wallet policy**, not enforced by the verifier. Another client may reuse addresses. Network metadata, timing or shared identifiers can still link accounts.
+- The default site index now uses all 88 bits (v2). A returning CLI user must select `--site-version 1` for an old v1 account. The signature format remains v1. See [derivation and migration](docs/spec.md#wallet-policy-per-site-addresses).
+
+## 4. Installation
+
+The quick start above runs the full demo. To build the optional CLI use Rust 1.100.1 with Cargo and an OS linker (on Windows, Visual Studio Build Tools or a compatible GNU toolchain):
+
+```sh
+cargo build --release --locked -p qoltanba-cli
 ```
+
+To regenerate the checked-in web package from source:
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+node scripts/build-web.mjs
+```
+
+The script remaps local build paths. Dependencies are pinned in `Cargo.lock`. For a static **sign/verify-only** deployment, serve the contents of `web/` over HTTPS with `.wasm` served as `application/wasm` and `.mjs` as JavaScript. Do not expose the loopback demo server publicly.
+
+## 5. Running the project
+
+### Browser walkthrough
+
+1. On `/`, click **Verify → Insert an example**. Expect **Valid**. Click **Change one letter** and expect **Not valid**.
+2. Click **Sign → Create a test wallet**, write a non-sensitive message, sign and check it. Generating the proof can take several seconds. No external service is involved.
+3. Click **Try Sign in with Zcash**. Inspect the domain, nonce and deadline. Use the test wallet button, then **Sign in**. This page creates its own temporary wallet.
+4. Click **Send the same signature again**. The server refuses the replay. **Sign out** ends the session; **Forget test wallet** terminates the wallet worker. Reloading also discards this wallet, not a live server session.
+
+Set `PORT` if 8787 is occupied. A different port also changes the site address. The challenge lasts five minutes; sessions last 15 minutes. Restarting clears the local server state.
+
+### CLI walkthrough
+
+Run in a private directory using the built executable. The following commands assume you are at the repository root. Use new filenames on a second run; the CLI refuses to overwrite files. Do not share the generated wallet file.
+
+```sh
 target/release/qoltanba new --out phrase.txt
 target/release/qoltanba address --phrase phrase.txt
-target/release/qoltanba sign --phrase phrase.txt --index 0 --message "This address is mine" --out signed.txt
+target/release/qoltanba sign --phrase phrase.txt --index 0 --message "Zcash Build Weekend" --out signed.txt
 target/release/qoltanba verify signed.txt
 ```
 
-Signing takes 0.6 seconds. `target/release/qoltanba help` lists everything else. The program never overwrites a file: delete `signed.txt` before you sign again.
+To sign in with the CLI, open the CLI section on `/login/`, save the challenge to `login.txt` in the working directory, check the host **yourself**, then run within five minutes:
 
-To sign in with the command line, open the sign-in page and press **Save the text to a file**. Move `login.txt` from your downloads to the main folder and run this within five minutes:
-
-```
+```sh
 target/release/qoltanba sign --phrase phrase.txt --site 127.0.0.1:8787 --message-file login.txt --out signed-login.txt
 ```
 
-Paste the contents of `signed-login.txt` into the page and press **Sign in**. Now do it again with `--site evil.example`: the program refuses, because the text signs in to another site. That is how it protects you from a fake page that passes on the text of a real one.
-
-**Real wallets.** The program also accepts the phrase of an existing wallet and `--address` with one of its addresses, and `--network main`. The code has had no audit, so we advise against using a wallet with money in it.
+Paste the contents of `signed-login.txt` into the signed-text field. For a recognized login first line, the CLI requires a matching `--site`; this is not proof of a website's identity. Remove test wallet and signed files when finished.
 
 ## 6. Testing
 
-| Command | Expected result |
+| Command | Expected scope |
 |---|---|
-| `cargo test --release --locked` | 41 tests pass: circuit, signatures, forgeries, vectors, file formats, the recovery phrase prompt and files, thousands of randomly changed texts |
-| `node --test` | 19 tests pass in about 85 seconds: all vectors in WebAssembly, the sign-in rules, the server, and a WebAssembly signature checked by the program that `cargo test` built. One more, the comparison of addresses with Zingo PC, runs only when `ZINGO_NATIVE` names its `native.node`, and is skipped otherwise |
+| `cargo test --release --locked` | 40 tests on Linux; three extra Windows-only console tests are defined. Includes circuit checks, parameter recomputation, malformed data, CLI and site index migration. |
+| `cargo fmt --all -- --check` | Rust formatting |
+| `cargo clippy --release --all-targets --locked -- -D warnings` | Rust lints |
+| `node --test` | 24 tests: 22 self-contained, one CLI/WASM interoperability check when the native CLI exists, one optional Zingo PC comparison. Missing optional components are reported as skips. |
+| `npm run test:browser` | Chromium: local signing, tampering, login, replay, network failure recovery, logout, wallet removal, mobile layouts in three languages. |
 
-We ran both on Windows 11, and checked that the code compiles for Linux and macOS. `.github/workflows/test.yml` runs the tests on all three after every push.
+Browser test setup only (the server itself has no npm runtime dependencies):
 
-By hand:
+```sh
+npm ci --ignore-scripts
+npx playwright-core install chromium
+npm run test:browser
+```
 
-1. Sign a message and verify it: `VALID`.
-2. Change one letter in `signed.txt` and verify again: `INVALID  the message or the address was changed after signing`.
-3. Restore `phrase.txt` in a wallet, on testnet. It shows the same address. We did this with the engine of Zingo PC 3.1.1: the first address was identical, and signatures for four of the wallet's addresses were valid, two of them with a Sapling part.
+Alternatively set `CHROMIUM_PATH` to a trusted installed Chromium executable. The [CI workflow](.github/workflows/test.yml) covers Linux, macOS, Windows, a fresh WASM build and a separate Chromium job.
 
-The sign-in server is tested to refuse a text of another site, an expired one, one that was used already, one it never issued, a changed one, and an address of another network.
+**Optional Zingo comparison:** use a trusted ABI-compatible Zingo PC `native.node`, not a wallet backup. Set `ZINGO_NATIVE` to its absolute path. The Windows x64 3.1.1 digest is pinned in [the test](tests/zingo.test.mjs); for another build set `ZINGO_SHA256` to an independently verified digest. Run `node --test tests/zingo.test.mjs`. It generates a temporary test wallet and compares addresses, not wallet support for Qoltanba signatures.
 
-## 7. Project Limitations
+## 7. Project limitations
 
-**Incomplete**
+- No independent cryptographic audit or official standard. Never rely on this prototype for funds, important accounts or personal identity checks.
+- No upstream wallet integration. The example uses disposable browser wallets or a separate CLI, not a wallet extension.
+- The example server is single-process and in-memory. A global local request budget is not a production abuse-control system. Verification is synchronous. See [privacy, retention and deployment limits](docs/privacy.md).
+- The CLI can parse mainnet addresses, but that is not a recommendation to use a funded wallet. The browser signer and login demo use testnet; no network transaction is sent.
 
-- No wallet supports this yet. For your own address you need the command-line program.
-- The sign-in example keeps its accounts in memory, and they are gone after a restart. A site on the internet also needs HTTPS.
-
-**Known issues**
-
-- **The cryptography has not been audited.** Do not guard money or anything important with it.
-- Only the Orchard part of an address is proven. If the address has other parts, the program and the page say so.
-- A signature shows the address to everyone who sees it. It proves neither who the person is nor that the address holds money.
-- A website must never ask for a recovery phrase. Our page has no field for one and signs only with a throwaway test wallet that it makes itself.
-
-**What is whose.** The `orchard` and `halo2` crates are by the Zcash developers, MIT or Apache-2.0. The parameter file `params-k11.bin` is the standard one, anyone can recompute it, and a test does. Our code is also MIT or Apache-2.0, at your choice.
-
-**When it was made.** The circuit, the library, a first version of the program and its tests were made on 17 December 2026, before the hackathon began. The page, the sign-in, the test vectors, the specification and the Windows fixes followed on the night of 17 to 18 December.
-
-**AI.** Claude Code, an AI assistant, wrote most of the code, the tests and the documentation to our instructions.
-
-## 8. Demo
-
-- Video: VIDEO_URL
-- Application: APPLICATION_URL
+**Provenance.** Work began before the event on 17–18 December 2026, including the circuit, library, CLI, web example and vectors. Claude Code assisted substantially with the original implementation, tests and documentation. OpenAI's coding assistant assisted with revisions, test automation, documentation and demo preparation. Review the code and limitations before adoption.
 
 ## Licence
 
-[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
+Project code: [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Dependencies retain their own licences.

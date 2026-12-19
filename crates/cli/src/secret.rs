@@ -94,9 +94,8 @@ mod tests {
 
     #[test]
     fn a_phrase_in_place_of_a_file_name_is_recognised() {
-        assert!(given_as_argument(
-            "abandon ability able about above absent absorb abstract absurd abuse access accident"
-        ));
+        let fixture = bip0039::Mnemonic::<bip0039::English>::from_entropy(&[0; 16]).unwrap();
+        assert!(given_as_argument(fixture.phrase()));
         assert!(given_as_argument("abandon ability"));
         assert!(!given_as_argument("phrase.txt"));
         assert!(!given_as_argument("C:\\My Files\\phrase.txt"));

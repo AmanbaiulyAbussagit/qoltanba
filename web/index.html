@@ -24,9 +24,15 @@
     </header>
     <main>
       <noscript><p class="error">This page needs JavaScript.</p></noscript>
+      <p class="eyebrow">Zcash &nbsp; / &nbsp; Orchard &nbsp; · &nbsp; Testnet</p>
       <h1 data-t="headline"></h1>
       <p class="intro" data-t="intro"></p>
 
+      <nav class="tools" aria-label="Tools">
+        <a href="#try-title" data-t="jump-sign"></a>
+        <a href="#check-title" data-t="jump-check"></a>
+        <a id="try-login" href="/login/" hidden data-t="jump-login"></a>
+      </nav>
       <section aria-labelledby="try-title">
         <h2 id="try-title" data-t="try-title"></h2>
         <p data-t="try-help"></p>
@@ -35,7 +41,7 @@
           <h3 data-t="wallet-address"></h3>
           <div id="wallet-address"></div>
           <label for="message" data-t="message-label"></label>
-          <textarea id="message" rows="3"></textarea>
+          <textarea id="message" autocomplete="off" spellcheck="false" rows="3"></textarea>
           <div class="actions">
             <button id="sign" class="main" data-t="sign" aria-describedby="sign-time"></button>
             <button id="another" data-t="another-wallet"></button>
