@@ -210,6 +210,58 @@ fn a_text_for_another_site_is_not_signed() {
     assert!(stderr(&output).contains("signs you in to 127.0.0.1:8790, not to evil.example"));
 }
 
+/// A sign-in text as the example server issues it.
+fn login_text(first: &str, domain: &str, network: &str) -> String {
+    format!(
+        "{first} wants you to sign in with your Zcash address.\n\nSigning costs nothing and moves no money. Sign only \
+         if you opened {first} yourself.\n\nDomain: {domain}\nNetwork: {network}\nNonce: q3ZxVb_1Lm2PdKsYtR9wAa\n\
+         Issued At: 2026-12-19T10:00:00.000Z\nExpires At: 2026-12-19T10:05:00.000Z"
+    )
+}
+
+#[test]
+fn the_domain_and_network_lines_must_agree_with_the_site_and_the_network() {
+    let folder = folder("login-lines");
+    let phrase = phrase_file(&folder);
+    let sign = |site: &str, message: &str, extra: &[&str]| {
+        let args = [&["sign", "--phrase", &phrase, "--site", site, "--message", message][..], extra].concat();
+        run(&args, None)
+    };
+    let refused = |output: Output, reason: &str| {
+        assert_eq!(code(&output), 1, "{}", stderr(&output));
+        assert!(stdout(&output).is_empty());
+        assert!(stderr(&output).contains(reason), "{}", stderr(&output));
+    };
+    let site = "127.0.0.1:8787";
+    refused(
+        sign(site, &login_text(site, "other.example", "test"), &[]),
+        "the Domain line of this text names other.example, not 127.0.0.1:8787",
+    );
+    refused(sign(site, &login_text(site, site, "test").replace("Domain: ", "Site: "), &[]), "no line \"Domain: HOST\"");
+    let twice = login_text(site, site, "test").replace("Network: ", "Domain: other.example\nNetwork: ");
+    refused(sign(site, &twice, &[]), "more than one Domain line");
+    refused(
+        sign(site, &login_text(site, site, "main"), &[]),
+        "for the network main, but the signature would be for the network test",
+    );
+    refused(
+        sign(site, &login_text(site, site, "test"), &["--network", "main"]),
+        "for the network test, but the signature would be for the network main",
+    );
+    let twice = login_text(site, site, "test").replace("Nonce: ", "Network: main\nNonce: ");
+    refused(sign(site, &twice, &[]), "more than one Network line");
+
+    // The host is compared without regard to ASCII case, and a text without a Network line names no network.
+    let signed = folder.join("signed.txt");
+    let text = login_text("forum.example", "Forum.Example", "test");
+    let output = sign("forum.example", &text, &["--out", signed.to_str().unwrap()]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    assert!(stderr(&output).contains("This text signs you in to forum.example."));
+    assert_eq!(code(&run(&["verify", signed.to_str().unwrap()], None)), 0);
+    let text = login_text(site, site, "test").replace("Network: test\n", "");
+    assert_eq!(code(&sign(site, &text, &[])), 0);
+}
+
 #[test]
 fn new_wallets_are_written_once_and_kept_out_of_sight() {
     let folder = folder("new");

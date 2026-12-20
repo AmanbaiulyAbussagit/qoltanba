@@ -56,8 +56,14 @@ try {
   await page.route("**/api/challenge", (r) => r.fulfill({ status: 503, body: "unavailable" }), { times: 1 });
   await page.click("#retry");
   await page.waitForSelector("#retry:enabled");
+  // No text was issued, so the page must not say that one has expired (only the error and "Try again").
+  await page.waitForTimeout(1100);
+  assert.equal(await page.textContent("#countdown"), "");
   await page.click("#retry");
   await page.waitForFunction(() => document.querySelector("#text").textContent.includes("Nonce:"));
+  // The text is bound to this browser by an HttpOnly cookie: sent with the sign-in, unreadable by page scripts.
+  assert.ok((await page.context().cookies()).some((c) => c.name === "pending" && c.httpOnly && c.path === "/api"));
+  assert.equal(await page.evaluate(() => document.cookie), "");
   await page.click("#demo");
   await page.waitForFunction(() => document.querySelector("#signed").value.length > 1000);
   assert.equal(await page.evaluate(() => sessionStorage.getItem("demo-wallet")), null);

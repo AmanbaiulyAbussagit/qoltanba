@@ -30,6 +30,11 @@ pub fn sign_in_site(message: &str) -> Option<&str> {
     (!site.is_empty() && !site.contains(char::is_whitespace)).then_some(site)
 }
 
+/// The values of every line `NAME: value` in a message, in order, such as the `Domain` of a sign-in text.
+pub fn sign_in_field<'a>(message: &'a str, name: &str) -> Vec<&'a str> {
+    message.lines().filter_map(|line| line.strip_prefix(name)?.strip_prefix(": ")).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -58,5 +63,14 @@ mod tests {
         assert_eq!(sign_in_site(&format!("a b{SIGN_IN}")), None);
         assert_eq!(sign_in_site(&format!("hello\nforum.example{SIGN_IN}")), None);
         assert_eq!(sign_in_site(""), None);
+    }
+
+    #[test]
+    fn fields_are_whole_lines() {
+        let text = format!("forum.example{SIGN_IN}\n\nDomain: forum.example\nNetwork: test\nMy Domain: x\nDomain:y");
+        assert_eq!(sign_in_field(&text, "Domain"), ["forum.example"]);
+        assert_eq!(sign_in_field(&text, "Network"), ["test"]);
+        assert!(sign_in_field(&text, "Nonce").is_empty());
+        assert_eq!(sign_in_field("Domain: a\nDomain: b", "Domain"), ["a", "b"]);
     }
 }

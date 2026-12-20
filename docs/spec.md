@@ -157,11 +157,13 @@ The server MUST
 - keep every text it issued until it expires, and accept a signature only for exactly that text;
 - accept each text once;
 - refuse texts for another domain or an expired one, and addresses of another network;
-- verify the signature before it marks the text as used. Otherwise a stranger who sees the nonce could use it up.
+- accept a text only from the client it was issued to, and verify the signature before it marks the text as used. A valid signature alone does not show who asked for the text: a stranger who sees a live text could sign it with an address of their own and use it up. Checking the signature first only stops invalid signatures from using it up.
+
+The local example binds each text to the browser that requested it with a random 256-bit secret in an `HttpOnly; SameSite=Strict; Path=/api` cookie named `pending`, set with the text and cleared after a successful sign-in. A text sent with another secret, or with none, is refused as unknown before the proof check. A browser holds one such cookie, so a new text replaces its earlier one.
 
 If an issued challenge is still live, capacity pressure MUST NOT revoke it. The local example refuses new challenges at capacity (HTTP 429), rechecks expiry after verification and uses a single synchronous verification path. Expiry is exclusive. A restart clears all state, including pending challenges. A distributed implementation needs atomic consumption in shared storage.
 
-A client SHOULD compare the intended browser host with the host in the challenge. The demo worker checks the first line, `Domain` and `Network: test`. The CLI requires `--site HOST` for a recognized sign-in first line and compares that host case-insensitively. Check the actual origin independently; a copied challenge does not authenticate the website. Do not treat a signature as proof of user presence or phishing resistance.
+A client SHOULD compare the intended browser host with the host in the challenge. The demo worker checks the first line, `Domain` and `Network: test`. The CLI requires `--site HOST` for a recognized sign-in first line and compares that host case-insensitively with the first line and with exactly one `Domain` line. A `Network` line, if present (at most one), must name the network being signed for (`--network`, default `test`). Check the actual origin independently; a copied challenge does not authenticate the website. Do not treat a signature as proof of user presence or phishing resistance.
 
 ### Wallet policy: per-site addresses
 

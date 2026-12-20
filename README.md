@@ -90,16 +90,16 @@ To sign in with the CLI, open the CLI section on `/login/`, save the challenge t
 target/release/qoltanba sign --phrase phrase.txt --site 127.0.0.1:8787 --message-file login.txt --out signed-login.txt
 ```
 
-Paste the contents of `signed-login.txt` into the signed-text field. For a recognized login first line, the CLI requires a matching `--site`; this is not proof of a website's identity. Remove test wallet and signed files when finished.
+Paste the contents of `signed-login.txt` into the signed-text field. For a recognized login first line, the CLI requires a matching `--site`, a `Domain` line naming the same host and, if the text has a `Network` line, the network being signed for; this is not proof of a website's identity. Remove test wallet and signed files when finished.
 
 ## 6. Testing
 
 | Command | Expected scope |
 |---|---|
-| `cargo test --release --locked` | 40 tests on Linux; three extra Windows-only console tests are defined. Includes circuit checks, parameter recomputation, malformed data, CLI and site index migration. |
+| `cargo test --release --locked` | 42 tests on Linux; three extra Windows-only console tests are defined. Includes circuit checks, parameter recomputation, malformed data, CLI and site index migration. |
 | `cargo fmt --all -- --check` | Rust formatting |
 | `cargo clippy --release --all-targets --locked -- -D warnings` | Rust lints |
-| `node --test` | 24 tests: 22 self-contained, one CLI/WASM interoperability check when the native CLI exists, one optional Zingo PC comparison. Missing optional components are reported as skips. |
+| `node --test` | 31 tests: 29 self-contained, one CLI/WASM interoperability check when the native CLI exists, one optional Zingo PC comparison. Missing optional components are reported as skips. |
 | `npm run test:browser` | Chromium: local signing, tampering, login, replay, network failure recovery, logout, wallet removal, mobile layouts in three languages. |
 
 Browser test setup only (the server itself has no npm runtime dependencies):
@@ -112,7 +112,7 @@ npm run test:browser
 
 Alternatively set `CHROMIUM_PATH` to a trusted installed Chromium executable. The [CI workflow](.github/workflows/test.yml) covers Linux, macOS, Windows, a fresh WASM build and a separate Chromium job.
 
-**Optional Zingo comparison:** use a trusted ABI-compatible Zingo PC `native.node`, not a wallet backup. Set `ZINGO_NATIVE` to its absolute path. The Windows x64 3.1.1 digest is pinned in [the test](tests/zingo.test.mjs); for another build set `ZINGO_SHA256` to an independently verified digest. Run `node --test tests/zingo.test.mjs`. It generates a temporary test wallet and compares addresses, not wallet support for Qoltanba signatures.
+**Optional Zingo comparison:** use a trusted ABI-compatible Zingo PC `native.node`, not a wallet backup. Set `ZINGO_NATIVE` to its absolute path. The Windows x64 3.1.1 digest is pinned in [the test](tests/zingo.test.mjs); for another build set `ZINGO_SHA256` to an independently verified digest. Run `node --test tests/zingo.test.mjs`. It generates a temporary test wallet and compares addresses, not wallet support for Qoltanba signatures. A recorded passing run against the official Zingo PC 3.1.1 release, and a second against a build from source, are in [docs/interop.md](docs/interop.md).
 
 ## 7. Project limitations
 
