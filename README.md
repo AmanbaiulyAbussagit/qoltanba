@@ -112,7 +112,7 @@ npm run test:browser
 
 Alternatively set `CHROMIUM_PATH` to a trusted installed Chromium executable. The [CI workflow](.github/workflows/test.yml) covers Linux, macOS, Windows, a fresh WASM build and a separate Chromium job.
 
-**Optional Zingo comparison:** use a trusted ABI-compatible Zingo PC `native.node`, not a wallet backup. Set `ZINGO_NATIVE` to its absolute path. The Windows x64 3.1.1 digest is pinned in [the test](tests/zingo.test.mjs); for another build set `ZINGO_SHA256` to an independently verified digest. Run `node --test tests/zingo.test.mjs`. It generates a temporary test wallet and compares addresses, not wallet support for Qoltanba signatures.
+**Optional Zingo comparison:** use a trusted ABI-compatible Zingo PC `native.node`, not a wallet backup. Set `ZINGO_NATIVE` to its absolute path. The Windows x64 3.1.1 digest is pinned in [the test](tests/zingo.test.mjs); for another build set `ZINGO_SHA256` to an independently verified digest. Run `node --test tests/zingo.test.mjs`. It generates a temporary test wallet and compares addresses, not wallet support for Qoltanba signatures. A recorded passing run against the official Zingo PC 3.1.1 release, and a second against a build from source, are in [docs/interop.md](docs/interop.md).
 
 ## 7. Project limitations
 
