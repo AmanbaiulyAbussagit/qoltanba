@@ -99,7 +99,7 @@ Paste the contents of `signed-login.txt` into the signed-text field. For a recog
 | `cargo test --release --locked` | 40 tests on Linux; three extra Windows-only console tests are defined. Includes circuit checks, parameter recomputation, malformed data, CLI and site index migration. |
 | `cargo fmt --all -- --check` | Rust formatting |
 | `cargo clippy --release --all-targets --locked -- -D warnings` | Rust lints |
-| `node --test` | 28 tests: 26 self-contained, one CLI/WASM interoperability check when the native CLI exists, one optional Zingo PC comparison. Missing optional components are reported as skips. |
+| `node --test` | 30 tests: 28 self-contained, one CLI/WASM interoperability check when the native CLI exists, one optional Zingo PC comparison. Missing optional components are reported as skips. |
 | `npm run test:browser` | Chromium: local signing, tampering, login, replay, network failure recovery, logout, wallet removal, mobile layouts in three languages. |
 
 Browser test setup only (the server itself has no npm runtime dependencies):

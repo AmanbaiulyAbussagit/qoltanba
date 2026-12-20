@@ -53,21 +53,29 @@ async function body(request) {
 
 export function createApp({ domain, login, state = createState() }) {
   const origin = `http://${domain}`;
-  const sessionOf = (request) => /(?:^|;\s*)session=([\w-]{43})(?:;|$)/.exec(request.headers.cookie ?? "")?.[1];
+  // Both cookies hold 32 random bytes in base64url.
+  const cookieOf = (request, name) => new RegExp(`(?:^|;\\s*)${name}=([\\w-]{43})(?:;|$)`).exec(request.headers.cookie ?? "")?.[1];
+  const sessionOf = (request) => cookieOf(request, "session");
+  // The browser that asked for the sign-in text. Only it may use the text (see login.challenge).
+  const pendingOf = (request) => cookieOf(request, "pending");
+  const pending = (value, seconds) => `pending=${value}; HttpOnly; SameSite=Strict; Path=/api; Max-Age=${seconds}`;
 
   const api = {
     "GET /api/me": (request) => ({ data: state.account(sessionOf(request)) }),
     "POST /api/challenge": () => {
       state.admit();
-      return { data: login.challenge() };
+      const { text, expires, client } = login.challenge();
+      // A new text replaces the browser's earlier one: only the latest text it was given can sign it in.
+      return { data: { text, expires }, cookie: pending(client, Math.max(1, Math.ceil((expires - Date.now()) / 1000))) };
     },
     "POST /api/login": async (request) => {
       const text = await body(request);
-      // Junk (another site, an unknown, used or expired nonce) is refused before it costs any budget.
-      login.screen(text);
+      // Junk (another site, an unknown, used or expired nonce, or a text issued to another browser) is refused
+      // before it costs any budget.
+      login.screen(text, pendingOf(request));
       state.admit();
-      const { id, data } = state.signIn(sessionOf(request), () => login.verify(text));
-      return { data, cookie: `session=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_SECONDS}` };
+      const { id, data } = state.signIn(sessionOf(request), () => login.verify(text, pendingOf(request)));
+      return { data, cookie: [`session=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_SECONDS}`, pending("", 0)] };
     },
     "POST /api/logout": (request) => {
       state.logout(sessionOf(request));

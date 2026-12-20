@@ -145,9 +145,21 @@ test("no page has a field for a recovery phrase", async () => {
 
 const address = demo_site_address(phrase, "forum.example");
 const sign = (text, as = address) => signer.sign(phrase, as, text);
+const nonceOf = (text) => /^Nonce: (.+)$/m.exec(String(text))?.[1];
 const site = (options = {}) => {
   const clock = { time: Date.parse("2026-12-19T10:00:00Z") };
-  return { clock, login: createLogin({ domain: "forum.example", network: "test", check, now: () => clock.time, ...options }) };
+  const raw = createLogin({ domain: "forum.example", network: "test", check, now: () => clock.time, ...options });
+  // An honest browser: it keeps the secret of every text it was given and sends it back with that text.
+  const secrets = new Map();
+  const login = {
+    challenge() {
+      const issued = raw.challenge();
+      secrets.set(nonceOf(issued.text), issued.client);
+      return issued;
+    },
+    verify: (signed) => raw.verify(signed, secrets.get(nonceOf(signed))),
+  };
+  return { clock, login, raw };
 };
 const refuses = (login, signed, code) => assert.throws(() => login.verify(signed), { code });
 
@@ -204,6 +216,18 @@ test("sign in: a changed text or another address is refused, and the text still 
   assert.deepEqual(login.verify(signed), { address });
 });
 
+test("sign in: a stranger who sees the text cannot use it, even with a valid signature of their own", () => {
+  const { raw } = site();
+  const { text, client } = raw.challenge();
+  const own = demo_phrase();
+  const theirs = signer.sign(own, demo_site_address(own, "forum.example"), text);
+  // The signature is valid: only the binding to the browser that asked for the text stops it.
+  assert.equal(check(theirs).message, text);
+  for (const stranger of [undefined, raw.challenge().client])
+    assert.throws(() => raw.verify(theirs, stranger), { code: "unknown" });
+  assert.deepEqual(raw.verify(sign(text), client), { address });
+});
+
 test("sign in: capacity never evicts a live challenge; expired slots can be reused", () => {
   const { login, clock } = site({ capacity: 2 });
   const old = login.challenge().text;
@@ -238,24 +262,74 @@ after(() => server.close());
 const postTo = (to, path, body, headers = {}) => fetch(to + path, { method: "POST", body, headers: { origin: to, ...headers } });
 const post = (path, body, headers) => postTo(origin, path, body, headers);
 
+/** A client that keeps its cookies like a browser: each one gets its own jar. */
+function browser(at = origin) {
+  const jar = new Map();
+  const send = async (path, options = {}) => {
+    const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
+    const response = await fetch(at + path, { ...options, headers: { origin: at, ...(cookie && { cookie }) } });
+    for (const line of response.headers.getSetCookie()) {
+      const [, name, value] = /^([^=]+)=([^;]*)/.exec(line);
+      if (/Max-Age=0(?:;|$)/.test(line)) jar.delete(name);
+      else jar.set(name, value);
+    }
+    return response;
+  };
+  return {
+    jar,
+    get: (path) => send(path),
+    post: (path, body) => send(path, { method: "POST", body }),
+    challenge: async () => (await send("/api/challenge", { method: "POST" })).json(),
+  };
+}
+
 test("server: sign in, be recognised, sign out", async () => {
-  const { text } = await (await post("/api/challenge")).json();
-  const signed = sign(text);
-  const response = await post("/api/login", signed);
+  const visitor = browser();
+  const issued = await visitor.post("/api/challenge");
+  const data = await issued.json();
+  // The secret that binds the text to this browser is in an HttpOnly cookie, never in what the page can read.
+  assert.deepEqual(Object.keys(data).sort(), ["expires", "text"]);
+  const [pending] = issued.headers.getSetCookie();
+  assert.match(pending, /^pending=[\w-]{43}; HttpOnly; SameSite=Strict; Path=\/api; Max-Age=(29\d|300)$/);
+  const signed = sign(data.text);
+  const response = await visitor.post("/api/login", signed);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
-  const cookie = response.headers.get("set-cookie");
-  assert.match(cookie, /HttpOnly; SameSite=Strict/);
-  const session = { cookie: cookie.split(";")[0] };
-  const me = async () => (await fetch(`${origin}/api/me`, { headers: session })).json();
+  const [session, cleared] = response.headers.getSetCookie();
+  assert.match(session, /^session=[\w-]{43}; HttpOnly; SameSite=Strict; Path=\/; Max-Age=900$/);
+  assert.equal(cleared, "pending=; HttpOnly; SameSite=Strict; Path=/api; Max-Age=0");
+  assert.deepEqual([...visitor.jar.keys()], ["session"]);
+  const me = async () => (await visitor.get("/api/me")).json();
   const account = await me();
   assert.equal(account.address, address);
   assert.equal(account.visits, 1);
   assert.ok(account.expires > Date.now());
-  assert.match(cookie, /Max-Age=900/);
-  assert.deepEqual(await (await post("/api/login", signed)).json(), { code: "used", message: "This text has been used already." });
-  await post("/api/logout", undefined, session);
+  assert.deepEqual(await (await visitor.post("/api/login", signed)).json(), { code: "used", message: "This text has been used already." });
+  await visitor.post("/api/logout");
   assert.deepEqual(await me(), {});
+});
+
+test("server: a text signs in only the browser that asked for it", async () => {
+  const a = browser();
+  const { text } = await a.challenge();
+  // B saw A's text and signs it with an address of B's own: a valid signature, from another browser.
+  const own = demo_phrase();
+  const theirs = signer.sign(own, demo_site_address(own, new URL(origin).host), text);
+  assert.equal(check(theirs).message, text);
+  const b = browser();
+  const refused = async (client) => {
+    const response = await client.post("/api/login", theirs);
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).code, "unknown");
+  };
+  await refused(b); // no cookie at all
+  await b.challenge();
+  await refused(b); // the cookie of another text
+  assert.deepEqual(await (await b.get("/api/me")).json(), {});
+  // The text is still A's to use.
+  const response = await a.post("/api/login", sign(text));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).address, address);
 });
 
 test("server: refuses other origins, long bodies and paths outside its folders", async () => {
@@ -276,14 +350,17 @@ test("server: forty quick challenges in a row are all served", async () => {
 test("server: junk sign-in posts are refused without using up the request budget", async () => {
   const { app, origin: small } = await start({ state: createState({ requestsPerMinute: 2 }) });
   try {
-    const { text } = await (await postTo(small, "/api/challenge")).json();
-    // Another site, an unknown nonce, no text at all: none of them reaches the proof check or the budget.
+    const visitor = browser(small);
+    const { text } = await visitor.challenge();
+    // Another site, an unknown nonce, no text at all, the right text from a browser that did not ask for it:
+    // none of them reaches the proof check or the budget.
     for (const junk of [text.replace("Domain: ", "Domain: x"), text.replace(/Nonce: .+/, "Nonce: none"), "", "hello"]) {
-      const response = await postTo(small, "/api/login", junk);
+      const response = await visitor.post("/api/login", junk);
       assert.equal(response.status, 400, junk);
     }
+    assert.equal((await postTo(small, "/api/login", text)).status, 400);
     // One slot of two is left: the text's own sign-in passes, and only then is the budget spent.
-    assert.equal((await postTo(small, "/api/login", sign(text))).status, 200);
+    assert.equal((await visitor.post("/api/login", sign(text))).status, 200);
     assert.equal((await postTo(small, "/api/challenge")).status, 429);
   } finally {
     app.close();

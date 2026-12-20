@@ -62,14 +62,20 @@ test("a sign-in text is screened without a proof check, and the screen agrees wi
     checks++;
     return { message, network: "test", address: "example" };
   }});
-  const { text } = login.challenge();
-  assert.throws(() => login.screen("hello"), { code: "domain" });
-  assert.throws(() => login.screen("Domain: test.example\nNonce: nothing"), { code: "unknown" });
-  login.screen(text);
-  login.screen(text.replaceAll("\n", "\r\n"));
+  const { text, client } = login.challenge();
+  const other = login.challenge().client;
+  assert.throws(() => login.screen("hello", client), { code: "domain" });
+  assert.throws(() => login.screen("Domain: test.example\nNonce: nothing", client), { code: "unknown" });
+  // Issued to another browser, or to nobody in particular: as unknown as a text that was never issued.
+  const oneOff = client.slice(0, -1) + (client.endsWith("A") ? "B" : "A");
+  for (const stranger of [undefined, "", other, client.slice(1), oneOff])
+    assert.throws(() => login.verify(text, stranger), { code: "unknown" });
+  login.screen(text, client);
+  login.screen(text.replaceAll("\n", "\r\n"), client);
   assert.equal(checks, 0);
-  login.verify(text);
-  assert.throws(() => login.screen(text), { code: "used" });
+  login.verify(text, client);
+  assert.equal(checks, 1);
+  assert.throws(() => login.screen(text, client), { code: "used" });
 });
 
 test("expiry during a check still rejects the login", () => {
@@ -78,5 +84,6 @@ test("expiry during a check still rejects the login", () => {
     time += 300_000;
     return { message, network: "test", address: "example" };
   }});
-  assert.throws(() => login.verify(login.challenge().text), { code: "expired" });
+  const { text, client } = login.challenge();
+  assert.throws(() => login.verify(text, client), { code: "expired" });
 });
