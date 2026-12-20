@@ -62,8 +62,10 @@ export function createApp({ domain, login, state = createState() }) {
       return { data: login.challenge() };
     },
     "POST /api/login": async (request) => {
-      state.admit();
       const text = await body(request);
+      // Junk (another site, an unknown, used or expired nonce) is refused before it costs any budget.
+      login.screen(text);
+      state.admit();
       const { id, data } = state.signIn(sessionOf(request), () => login.verify(text));
       return { data, cookie: `session=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_SECONDS}` };
     },

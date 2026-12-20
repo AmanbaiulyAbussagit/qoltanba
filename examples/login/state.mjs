@@ -5,8 +5,11 @@ import { LoginError } from "./login.mjs";
 export const SESSION_SECONDS = 15 * 60;
 const VISIT_MS = 60 * 60_000;
 const MAX_RECORDS = 1_000;
+// A person clicking through the demo makes a few requests a minute. The cap only stops a runaway local
+// process from keeping the CPU busy with proof checks; it must stay out of reach of an honest visitor.
+export const REQUESTS_PER_MINUTE = 120;
 
-export function createState({ now = Date.now, limit = MAX_RECORDS, requestsPerMinute = 30 } = {}) {
+export function createState({ now = Date.now, limit = MAX_RECORDS, requestsPerMinute = REQUESTS_PER_MINUTE } = {}) {
   const sessions = new Map();
   const visits = new Map();
   const attempts = [];
@@ -27,7 +30,8 @@ export function createState({ now = Date.now, limit = MAX_RECORDS, requestsPerMi
     account,
     cleanup: () => prune(now()),
     logout: (id) => sessions.delete(id),
-    // One budget across the local demo. Always allow logout and read-only session checks.
+    // One budget across the local demo, charged for new challenges and for sign-in texts that pass the
+    // cheap checks. Always allow logout and read-only session checks.
     admit() {
       const time = now();
       while (attempts.length && attempts[0] <= time - 60_000) attempts.shift();

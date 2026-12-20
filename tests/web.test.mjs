@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { createLogin } from "../examples/login/login.mjs";
 import { createApp, loadCheck } from "../examples/login/server.mjs";
+import { createState } from "../examples/login/state.mjs";
 import { TEXTS as LOGIN_TEXTS } from "../examples/login/public/texts.mjs";
 import { EXAMPLE } from "../web/example.mjs";
 import { DemoSigner, demo_address, demo_phrase, demo_site_address } from "../web/pkg/qoltanba_wasm.js";
@@ -215,24 +216,27 @@ test("sign in: capacity never evicts a live challenge; expired slots can be reus
 
 // ---- The example server ----
 
-let server;
-let origin;
-before(async () => {
+async function start(options = {}) {
   // The domain has the port in it, so the port is chosen first.
   const { createServer } = await import("node:http");
   const probe = createServer().listen(0, "127.0.0.1");
   await new Promise((ok) => probe.once("listening", ok));
   const domain = `127.0.0.1:${probe.address().port}`;
   await new Promise((ok) => probe.close(ok));
-  origin = `http://${domain}`;
-  server = createApp({ domain, login: createLogin({ domain, network: "test", check }) });
+  const app = createApp({ domain, login: createLogin({ domain, network: "test", check }), ...options });
   // Making a proof in WebAssembly blocks this process, server and client alike, for several seconds. On a slow machine that
   // outlasts Node's 5 s keep-alive, and the server closes the connection that fetch is about to use again ("fetch failed").
-  server.keepAliveTimeout = 120_000;
-  await new Promise((ok) => server.listen(domain.split(":")[1], "127.0.0.1", ok));
-});
+  app.keepAliveTimeout = 120_000;
+  await new Promise((ok) => app.listen(domain.split(":")[1], "127.0.0.1", ok));
+  return { app, origin: `http://${domain}` };
+}
+
+let server;
+let origin;
+before(async () => ({ app: server, origin } = await start()));
 after(() => server.close());
-const post = (path, body, headers = {}) => fetch(origin + path, { method: "POST", body, headers: { origin, ...headers } });
+const postTo = (to, path, body, headers = {}) => fetch(to + path, { method: "POST", body, headers: { origin: to, ...headers } });
+const post = (path, body, headers) => postTo(origin, path, body, headers);
 
 test("server: sign in, be recognised, sign out", async () => {
   const { text } = await (await post("/api/challenge")).json();
@@ -260,4 +264,25 @@ test("server: refuses other origins, long bodies and paths outside its folders",
   for (const path of ["/..%2fCargo.toml", "/login/..%2fserver.mjs", "/%2e%2e%5ccrates%5ccore%5csrc%5clib.rs", "/%", "/nothing.html"])
     assert.equal((await fetch(origin + path)).status, 404, path);
   for (const path of ["/", "/login/", "/pkg/qoltanba_wasm_bg.wasm"]) assert.equal((await fetch(origin + path)).status, 200, path);
+});
+
+test("server: forty quick challenges in a row are all served", async () => {
+  for (let i = 0; i < 40; i++) assert.equal((await post("/api/challenge")).status, 200, `request ${i + 1}`);
+});
+
+test("server: junk sign-in posts are refused without using up the request budget", async () => {
+  const { app, origin: small } = await start({ state: createState({ requestsPerMinute: 2 }) });
+  try {
+    const { text } = await (await postTo(small, "/api/challenge")).json();
+    // Another site, an unknown nonce, no text at all: none of them reaches the proof check or the budget.
+    for (const junk of [text.replace("Domain: ", "Domain: x"), text.replace(/Nonce: .+/, "Nonce: none"), "", "hello"]) {
+      const response = await postTo(small, "/api/login", junk);
+      assert.equal(response.status, 400, junk);
+    }
+    // One slot of two is left: the text's own sign-in passes, and only then is the budget spent.
+    assert.equal((await postTo(small, "/api/login", sign(text))).status, 200);
+    assert.equal((await postTo(small, "/api/challenge")).status, 429);
+  } finally {
+    app.close();
+  }
 });

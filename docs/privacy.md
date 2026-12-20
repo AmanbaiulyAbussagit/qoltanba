@@ -22,6 +22,6 @@ Expired records stop being accepted at the time limit. A periodic sweep removes 
 
 ## Deployment boundary
 
-This is a loopback example, **not a public identity provider**. It checks Host and POST Origin, bounds request bodies at 16 KiB, rejects malformed UTF-8, and admits up to 30 combined challenge/login requests per rolling minute across the instance. Logout and session reads are not charged. API responses are not cached. Local HTTP cookies do not have `Secure`; do not reverse-proxy this example as-is.
+This is a loopback example, **not a public identity provider**. It checks Host and POST Origin, bounds request bodies at 16 KiB, rejects malformed UTF-8, and admits up to 120 combined challenge/login requests per rolling minute across the instance, far more than one person makes by hand. A login request is charged only after its cheap checks pass (this site's `Domain:` line and a known, unused, unexpired nonce), so junk posts are refused without using up the budget. Logout and session reads are not charged. API responses are not cached. Local HTTP cookies do not have `Secure`; do not reverse-proxy this example as-is.
 
 A real deployment needs independent protocol and implementation review, an authenticated wallet integration, HTTPS and secure cookies, per-client limits, isolated verification workers, consistent clocks, atomic challenge consumption across replicas, explicit retention policies and a tested account recovery/migration design. Do not put real funds or sensitive accounts behind the demo.

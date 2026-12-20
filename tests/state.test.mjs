@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createState, SESSION_SECONDS } from "../examples/login/state.mjs";
+import { createState, REQUESTS_PER_MINUTE, SESSION_SECONDS } from "../examples/login/state.mjs";
 import { createLogin } from "../examples/login/login.mjs";
 
 function setup() {
@@ -45,6 +45,31 @@ test("local request budget recovers at the minute boundary", () => {
   assert.throws(() => state.admit(), { code: "busy" });
   clock.time = 60_000;
   state.admit();
+});
+
+test("the default budget is out of reach of a person clicking through the demo", () => {
+  assert.equal(REQUESTS_PER_MINUTE, 120);
+  let time = 0;
+  const state = createState({ now: () => time });
+  // Forty quick requests (the audit's curl loop) and then some: one every half second for a minute.
+  for (let i = 0; i < REQUESTS_PER_MINUTE; i++, time += 499) state.admit();
+  assert.throws(() => state.admit(), { code: "busy" });
+});
+
+test("a sign-in text is screened without a proof check, and the screen agrees with verify", () => {
+  let checks = 0;
+  const login = createLogin({ domain: "test.example", network: "test", check(message) {
+    checks++;
+    return { message, network: "test", address: "example" };
+  }});
+  const { text } = login.challenge();
+  assert.throws(() => login.screen("hello"), { code: "domain" });
+  assert.throws(() => login.screen("Domain: test.example\nNonce: nothing"), { code: "unknown" });
+  login.screen(text);
+  login.screen(text.replaceAll("\n", "\r\n"));
+  assert.equal(checks, 0);
+  login.verify(text);
+  assert.throws(() => login.screen(text), { code: "used" });
 });
 
 test("expiry during a check still rejects the login", () => {

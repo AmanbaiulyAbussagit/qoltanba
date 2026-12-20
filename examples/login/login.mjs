@@ -27,8 +27,24 @@ export function createLogin({ domain, network, check, minutes = 5, now = Date.no
     for (const [key, entry] of issued) if (entry.expires <= time) issued.delete(key);
   }
 
+  // Cheap questions first, so that nonsense does not cost the server a proof check. Nothing here is
+  // trusted yet: the comparison with the issued text in verify() is what counts.
+  function screen(raw) {
+    if (line(raw, "Domain") !== domain) throw new LoginError("domain", "This text was made for another site.");
+    const entry = issued.get(line(raw, "Nonce"));
+    if (!entry) throw new LoginError("unknown", "This site did not issue the text, or it is too old.");
+    if (entry.used) throw new LoginError("used", "This text has been used already.");
+    if (now() >= entry.expires) throw new LoginError("expired", "The text has expired.");
+    return entry;
+  }
+
   return {
     cleanup,
+    /**
+     * Only the cheap checks (site, nonce, not used, not expired), no proof check. A server can run this
+     * before charging a request budget, so that junk does not use up the budget of honest visitors.
+     */
+    screen: (signedText) => void screen(String(signedText).replaceAll("\r\n", "\n")),
     /** A new text to sign. It works once, for this site, for a few minutes. */
     challenge() {
       const start = now();
@@ -57,13 +73,7 @@ export function createLogin({ domain, network, check, minutes = 5, now = Date.no
     /** The address that signed in. Throws a LoginError with a `code` for everything else. */
     verify(signedText) {
       const raw = String(signedText).replaceAll("\r\n", "\n");
-      // Cheap questions first, so that nonsense does not cost the server a proof check. Nothing here is
-      // trusted yet: the comparison with the issued text below is what counts.
-      if (line(raw, "Domain") !== domain) throw new LoginError("domain", "This text was made for another site.");
-      const entry = issued.get(line(raw, "Nonce"));
-      if (!entry) throw new LoginError("unknown", "This site did not issue the text, or it is too old.");
-      if (entry.used) throw new LoginError("used", "This text has been used already.");
-      if (now() >= entry.expires) throw new LoginError("expired", "The text has expired.");
+      const entry = screen(raw);
 
       let signed;
       try {
