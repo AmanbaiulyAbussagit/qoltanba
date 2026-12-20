@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { createLogin } from "../examples/login/login.mjs";
-import { createApp, loadCheck } from "../examples/login/server.mjs";
+import { createApp, loadCheck, NODE_MAJOR } from "../examples/login/server.mjs";
 import { createState } from "../examples/login/state.mjs";
 import { TEXTS as LOGIN_TEXTS } from "../examples/login/public/texts.mjs";
 import { EXAMPLE } from "../web/example.mjs";
@@ -330,6 +330,24 @@ test("server: a text signs in only the browser that asked for it", async () => {
   const response = await a.post("/api/login", sign(text));
   assert.equal(response.status, 200);
   assert.equal((await response.json()).address, address);
+});
+
+test("server: an older Node.js is told plainly what it needs, and nothing starts", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  assert.equal(JSON.parse(await read("package.json")).engines.node, `>=${NODE_MAJOR}`);
+  const start = (version) => {
+    const pretend = `Object.defineProperty(process.versions, "node", { value: "${version}" })`;
+    return spawnSync(process.execPath, [`--import=data:text/javascript,${encodeURIComponent(pretend)}`, fileURLToPath(new URL("../examples/login/server.mjs", import.meta.url))], {
+      encoding: "utf8", timeout: 30_000, env: { ...process.env, PORT: "0" },
+    });
+  };
+  for (const version of ["20.11.0", "21.7.3", "8.0.0"]) {
+    const run = start(version);
+    assert.equal(run.status, 1, version);
+    assert.equal(run.stdout, "", version);
+    assert.match(run.stderr, new RegExp(`needs Node\.js ${NODE_MAJOR} or newer, but this is Node\.js ${version.replaceAll(".", "\.")}\.`), version);
+  }
 });
 
 test("server: refuses other origins, long bodies and paths outside its folders", async () => {

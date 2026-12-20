@@ -124,7 +124,15 @@ export function createApp({ domain, login, state = createState() }) {
   return server;
 }
 
+// The oldest Node.js this example and its tests run on; package.json "engines" says the same.
+export const NODE_MAJOR = 22;
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // Say so plainly, before an older Node.js fails later with a less clear error.
+  if (Number(process.versions.node.split(".")[0]) < NODE_MAJOR) {
+    console.error(`Qoltanba needs Node.js ${NODE_MAJOR} or newer, but this is Node.js ${process.versions.node}.\nInstall Node.js ${NODE_MAJOR} or a later LTS release and start it again.`);
+    process.exit(1);
+  }
   const port = Number(process.env.PORT ?? 8787);
   const domain = `127.0.0.1:${port}`;
   const login = createLogin({ domain, network: "test", check: await loadCheck() });
