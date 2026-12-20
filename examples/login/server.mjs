@@ -85,6 +85,8 @@ export function createApp({ domain, login, state = createState() }) {
       // Another host name means another site, as far as the signed text is concerned.
       if (request.headers.host !== domain) return answer(421, "text/plain", `Open ${origin}/ instead.\n`);
       const path = decodeURIComponent(new URL(request.url, origin).pathname);
+      // No file name has a NUL byte, and the file system refuses one with an error of its own.
+      if (path.includes("\0")) return answer(404, "text/plain", "Not found\n");
 
       const action = api[`${request.method} ${path}`];
       if (action) {
@@ -100,7 +102,9 @@ export function createApp({ domain, login, state = createState() }) {
       return answer(200, TYPES[extname(file)], await readFile(file));
     } catch (error) {
       if (error instanceof LoginError) return json(error.code === "busy" ? 429 : 400, { code: error.code, message: error.message });
-      if (error.code === "ENOENT" || error instanceof URIError) return answer(404, "text/plain", "Not found\n");
+      // A path that names no readable file (missing, a folder, or not a valid file name) is simply not found.
+      if (["ENOENT", "EISDIR", "ERR_INVALID_ARG_VALUE"].includes(error.code) || error instanceof URIError)
+        return answer(404, "text/plain", "Not found\n");
       console.error("Login server: request failed");
       return answer(500, "text/plain", "Server error\n");
     }

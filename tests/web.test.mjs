@@ -261,7 +261,10 @@ test("server: sign in, be recognised, sign out", async () => {
 test("server: refuses other origins, long bodies and paths outside its folders", async () => {
   assert.equal((await post("/api/challenge", undefined, { origin: "http://evil.example" })).status, 403);
   assert.equal((await post("/api/login", "x".repeat(20_000))).status, 400);
-  for (const path of ["/..%2fCargo.toml", "/login/..%2fserver.mjs", "/%2e%2e%5ccrates%5ccore%5csrc%5clib.rs", "/%", "/nothing.html"])
+  for (const path of [
+    "/..%2fCargo.toml", "/login/..%2fserver.mjs", "/%2e%2e%5ccrates%5ccore%5csrc%5clib.rs", "/%", "/nothing.html",
+    "/index.html%00.css", "/login/%00index.html", "/%00", "/api/me%00",
+  ])
     assert.equal((await fetch(origin + path)).status, 404, path);
   for (const path of ["/", "/login/", "/pkg/qoltanba_wasm_bg.wasm"]) assert.equal((await fetch(origin + path)).status, 200, path);
 });
