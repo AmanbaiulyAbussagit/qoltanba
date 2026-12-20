@@ -2,9 +2,11 @@
 
 **Prove control of an Orchard receiver without sending ZEC or sharing a viewing key.** Sign a message, verify it offline, or use a one-time challenge to sign in to a local website.
 
-Zcash Build Weekend Kazakhstan 2026 · **Identity, Access & Communication** · English / Қазақша / Русский
+Zcash Build Weekend Kazakhstan 2026 · **VI — Developer Tools & Infrastructure (SDKs/libraries; privacy, security and protocol development)** · English / Қазақша / Русский
 
-[Browser walkthrough](#browser-walkthrough) · [Specification](docs/spec.md) · [Privacy and trust boundaries](docs/privacy.md)
+A Rust library, CLI, specification and test vectors that let wallet developers add Orchard address signatures; includes a local sign-in example.
+
+[Demo](#8-demo) · [Browser walkthrough](#browser-walkthrough) · [Specification](docs/spec.md) · [Privacy and trust boundaries](docs/privacy.md)
 
 > **Experimental, not audited.** Use disposable test wallets only. Never type a recovery phrase into a website. The signature exposes the address and message. It does not prove a person's identity, balance or control of other receivers.
 
@@ -20,7 +22,15 @@ Open **[the signature page](http://127.0.0.1:8787/)** or **[the sign-in demo](ht
 
 ## 1. Team
 
-**Qoltanba** (“signature” in Kazakh) · This version is maintained by [@AmanbaiulyAbussagit](https://github.com/AmanbaiulyAbussagit) and is based on [SteplerThePartisan/qoltanba](https://github.com/SteplerThePartisan/qoltanba/tree/00e4168dab3dcd770f413c22503e511a834339b1). Project work includes the Rust library and CLI, web experience, sign-in example, tests and specification. See [project history](https://github.com/AmanbaiulyAbussagit/qoltanba/commits/main/) and the AI disclosure below.
+**Qoltanba** (“signature” in Kazakh)
+
+| Member | Role |
+|---|---|
+| Amanbaiuly Abussagit | Development lead, AI-assisted implementation and review |
+| Bissen Abilmansur | Technical lead, QA engineer |
+| Kunsakov Ansar | Developer, tester, demonstrator |
+
+Project work includes the Rust library and CLI, web experience, sign-in example, tests and specification. See [project history](https://github.com/AmanbaiulyAbussagit/qoltanba/commits/main/) and [Provenance](#provenance), including the AI disclosure.
 
 ## 2. Project description
 
@@ -43,6 +53,16 @@ The signer uses `orchard` 0.16.0, [ZIP 32](https://zips.z.cash/zip-0032), [ZIP 3
 - The verifier receives **public text and an address**. No spending key, viewing key, balance or transaction history is required. Never sign secrets.
 - The login client derives an address for the browser host. **This is wallet policy**, not enforced by the verifier. Another client may reuse addresses. Network metadata, timing or shared identifiers can still link accounts.
 - The default site index now uses all 88 bits (v2). A returning CLI user must select `--site-version 1` for an old v1 account. The signature format remains v1. See [derivation and migration](docs/spec.md#wallet-policy-per-site-addresses).
+
+### What stays private and who can access it
+
+| | What | Who can access it |
+|---|---|---|
+| **Seen by the verifier** | The address (its visible receivers and network), the message, the proof and the signature | The verifier, and anyone the signed text is passed to: they can keep and redistribute it indefinitely. Only the Orchard receiver is proven, not a person's identity, other receivers or funds. |
+| **Not disclosed** | Spending key, viewing key, balance, transaction history | No one: verification needs none of them and no chain access. The recovery phrase stays in the browser worker or the CLI's local file. |
+| **Can link accounts** | Network metadata (IP address, connection), timing, reuse of the same address, cookies, the message itself | The server, the network transport and the OS see connection metadata. Reusing an address is observable; per-site addresses are wallet policy, not enforced by the verifier. |
+
+Details, retention limits and trust decisions: [docs/privacy.md](docs/privacy.md).
 
 ## 4. Installation
 
@@ -121,7 +141,33 @@ Alternatively set `CHROMIUM_PATH` to a trusted installed Chromium executable. Th
 - The example server is single-process and in-memory. A global local request budget is not a production abuse-control system. Verification is synchronous. See [privacy, retention and deployment limits](docs/privacy.md).
 - The CLI can parse mainnet addresses, but that is not a recommendation to use a funded wallet. The browser signer and login demo use testnet; no network transaction is sent.
 
-**Provenance.** Work began before the event on 17–18 December 2026, including the circuit, library, CLI, web example and vectors. Claude Code assisted substantially with the original implementation, tests and documentation. OpenAI's coding assistant assisted with revisions, test automation, documentation and demo preparation. Review the code and limitations before adoption.
+### Provenance
+
+Work began before the event on 17–18 December 2026 in our earlier version, SteplerThePartisan/qoltanba (its last commit, [`00e4168`](https://github.com/AmanbaiulyAbussagit/qoltanba/tree/00e4168dab3dcd770f413c22503e511a834339b1), is part of this repository's history), including the circuit, library, CLI, web example and vectors. This repository continues it.
+
+During Zcash Build Weekend, 19–20 December 2026 (see [project history](https://github.com/AmanbaiulyAbussagit/qoltanba/commits/main/)):
+
+- v2 site addresses using all 88 bits of the diversifier index, a bounded login server, a private signing worker and Chromium browser tests.
+- Each sign-in text is bound to the browser that requested it, so someone who sees a live text cannot sign in with it or use it up.
+- The CLI checks the `Domain` and `Network` lines of a sign-in text, like the browser worker.
+- A recorded passing comparison with the Zingo PC 3.1.1 wallet engine ([docs/interop.md](docs/interop.md)).
+- The example server checks the Node.js version at start; the local request budget no longer locks out an honest visitor; invalid paths return 404 instead of 500; the sign-in page no longer says a text expired when none was issued.
+
+Claude Code assisted substantially with the original implementation, tests and documentation. OpenAI's coding assistant assisted with revisions, test automation, documentation and demo preparation. Review the code and limitations before adoption.
+
+## 8. Demo
+
+**Video:** https://t.me/zcashkz/595/1799
+
+**Try it in about two minutes** (Node.js 22+, no install, no coins):
+
+1. Run `node examples/login/server.mjs`. Expect two lines: `Signature page:  http://127.0.0.1:8787/` and `Sign-in example: http://127.0.0.1:8787/login/`.
+2. Open the [signature page](http://127.0.0.1:8787/), click **Verify → Insert an example**. Expect **Valid**: “Signature verified for the Orchard receiver only.” Click **Change one letter**. Expect **Not valid**.
+3. On the same page, click **Sign → Create a test wallet**, keep the default message or write a non-sensitive one, and click **Sign**. After a few seconds of “Making the proof” expect the signed text; **Check it** reports **Valid**.
+4. Click **Try Sign in with Zcash →** (or open the [sign-in demo](http://127.0.0.1:8787/login/)). Expect a text naming `127.0.0.1:8787`, with its `Domain`, `Network: test`, nonce and deadline. Click **Sign with the test wallet**, then **Sign in**. Expect **You are signed in**, with the account address and **Visits: 1**.
+5. Click **Send the same signature again**. Expect a refusal: “This text has been used already. Take a new one.” **Sign out** ends the session; **Forget test wallet** removes the wallet from the page.
+
+**Zcash wallet interoperability:** the addresses match the official Zingo PC 3.1.1 wallet engine; see the [interoperability record](docs/interop.md).
 
 ## Licence
 
