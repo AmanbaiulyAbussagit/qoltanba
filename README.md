@@ -90,13 +90,13 @@ To sign in with the CLI, open the CLI section on `/login/`, save the challenge t
 target/release/qoltanba sign --phrase phrase.txt --site 127.0.0.1:8787 --message-file login.txt --out signed-login.txt
 ```
 
-Paste the contents of `signed-login.txt` into the signed-text field. For a recognized login first line, the CLI requires a matching `--site`; this is not proof of a website's identity. Remove test wallet and signed files when finished.
+Paste the contents of `signed-login.txt` into the signed-text field. For a recognized login first line, the CLI requires a matching `--site`, a `Domain` line naming the same host and, if the text has a `Network` line, the network being signed for; this is not proof of a website's identity. Remove test wallet and signed files when finished.
 
 ## 6. Testing
 
 | Command | Expected scope |
 |---|---|
-| `cargo test --release --locked` | 40 tests on Linux; three extra Windows-only console tests are defined. Includes circuit checks, parameter recomputation, malformed data, CLI and site index migration. |
+| `cargo test --release --locked` | 42 tests on Linux; three extra Windows-only console tests are defined. Includes circuit checks, parameter recomputation, malformed data, CLI and site index migration. |
 | `cargo fmt --all -- --check` | Rust formatting |
 | `cargo clippy --release --all-targets --locked -- -D warnings` | Rust lints |
 | `node --test` | 31 tests: 29 self-contained, one CLI/WASM interoperability check when the native CLI exists, one optional Zingo PC comparison. Missing optional components are reported as skips. |

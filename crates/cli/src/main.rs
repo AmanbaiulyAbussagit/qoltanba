@@ -27,7 +27,7 @@ Sign messages with a shielded Zcash address. Experimental, not audited.
 
   qoltanba sign [--phrase FILE] (--message TEXT | --message-file FILE) [--out FILE]
                 [--address ADDRESS | --index N | --site HOST [--site-version 1|2]] [--network main|test|regtest] [--account N]
-      Sign-in messages require --site matching the first line. Check the host yourself.
+      Sign-in messages require --site matching the first line and the Domain line. Check the host yourself.
       Site addresses default to v2. Use --site-version 1 only to recover a legacy account.
 
   qoltanba verify FILE
@@ -137,6 +137,34 @@ fn same_file(a: &str, b: &str) -> bool {
     match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
+    }
+}
+
+/// A sign-in text names its site again in a line `Domain: HOST`, and may name a network: the server checks
+/// those, so they must agree with --site and with the network the signature is made for, like the browser does.
+fn check_sign_in_lines(message: &str, host: &str, network: NetworkType) -> Result<(), Failure> {
+    let refuse = |text: String| Err(Failure::Failed(text));
+    match site::sign_in_field(message, "Domain")[..] {
+        [] => return refuse("this sign-in text has no line \"Domain: HOST\"".into()),
+        [domain] if !domain.eq_ignore_ascii_case(host) => {
+            return refuse(format!(
+                "the Domain line of this text names {}, not {}",
+                text::reveal(domain),
+                text::reveal(host)
+            ));
+        }
+        [_] => {}
+        _ => return refuse("this sign-in text has more than one Domain line".into()),
+    }
+    let expected = qoltanba::address::network_name(network);
+    match site::sign_in_field(message, "Network")[..] {
+        [] => Ok(()),
+        [named] if named == expected => Ok(()),
+        [named] => refuse(format!(
+            "this text is for the network {}, but the signature would be for the network {expected}",
+            text::reveal(named)
+        )),
+        _ => refuse("this sign-in text has more than one Network line".into()),
     }
 }
 
@@ -276,7 +304,11 @@ fn run() -> Result<(), Failure> {
                     )));
                 }
                 (Some(_), None) => return Err(usage("signing a login requires --site HOST; check the host yourself")),
-                (Some(asks), Some(_)) => eprintln!("This text signs you in to {}.", text::reveal(asks)),
+                (Some(asks), Some(host)) => {
+                    // --site excludes --address, so the signature is for the address --network selects.
+                    check_sign_in_lines(&message, host, network)?;
+                    eprintln!("This text signs you in to {}.", text::reveal(asks));
+                }
                 _ => {}
             }
             let (wallet, address) = match options.get("address") {

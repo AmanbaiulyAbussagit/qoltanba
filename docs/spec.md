@@ -163,7 +163,7 @@ The local example binds each text to the browser that requested it with a random
 
 If an issued challenge is still live, capacity pressure MUST NOT revoke it. The local example refuses new challenges at capacity (HTTP 429), rechecks expiry after verification and uses a single synchronous verification path. Expiry is exclusive. A restart clears all state, including pending challenges. A distributed implementation needs atomic consumption in shared storage.
 
-A client SHOULD compare the intended browser host with the host in the challenge. The demo worker checks the first line, `Domain` and `Network: test`. The CLI requires `--site HOST` for a recognized sign-in first line and compares that host case-insensitively. Check the actual origin independently; a copied challenge does not authenticate the website. Do not treat a signature as proof of user presence or phishing resistance.
+A client SHOULD compare the intended browser host with the host in the challenge. The demo worker checks the first line, `Domain` and `Network: test`. The CLI requires `--site HOST` for a recognized sign-in first line and compares that host case-insensitively with the first line and with exactly one `Domain` line. A `Network` line, if present (at most one), must name the network being signed for (`--network`, default `test`). Check the actual origin independently; a copied challenge does not authenticate the website. Do not treat a signature as proof of user presence or phishing resistance.
 
 ### Wallet policy: per-site addresses
 
