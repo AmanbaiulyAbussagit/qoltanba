@@ -56,6 +56,9 @@ try {
   await page.route("**/api/challenge", (r) => r.fulfill({ status: 503, body: "unavailable" }), { times: 1 });
   await page.click("#retry");
   await page.waitForSelector("#retry:enabled");
+  // No text was issued, so the page must not say that one has expired (only the error and "Try again").
+  await page.waitForTimeout(1100);
+  assert.equal(await page.textContent("#countdown"), "");
   await page.click("#retry");
   await page.waitForFunction(() => document.querySelector("#text").textContent.includes("Nonce:"));
   await page.click("#demo");

@@ -10,7 +10,8 @@ try { sessionStorage.removeItem("demo-wallet"); } catch { /* storage may be disa
 function updateTime() {
   const left = Math.max(0, Math.ceil((expires - Date.now()) / 1000));
   const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-  $("countdown").textContent = left ? t("remaining").replace("{time}", time) : t("e-expired");
+  // No text has been issued (still loading, or the request failed): nothing can have expired yet.
+  $("countdown").textContent = !expires ? "" : left ? t("remaining").replace("{time}", time) : t("e-expired");
   $("demo").disabled = !!pending || !left;
   $("login").disabled = !!pending || !left || !$("signed").value.trim();
 }
